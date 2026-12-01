@@ -286,6 +286,21 @@
     return { ps: guessPs(family, style), family, style, exact: false };
   }
 
+  // Illustrator's SVG import reads only the FIRST font-family entry and needs
+  // an exact match on the PostScript name or the full name ("Family Style");
+  // anything else hits a fuzzy fallback that can pick the wrong face (e.g.
+  // Italic when a static + variable copy of the family are both installed).
+  // Tested in Illustrator 2027:
+  //   - PostScript names that are not plain Family-Style (ArialMT,
+  //     TimesNewRomanPSMT, Arial-BoldMT, Georgia) only match by PS name.
+  //   - Plain Family-Style ones match reliably by full name ("Urbanist Regular",
+  //     "Helvetica Neue Medium"), while the PS name can collide with duplicates.
+  function illustratorName(font) {
+    const plain = font.ps === guessPs(font.family, font.style);
+    if (font.exact && !plain) return font.ps;
+    return `'${(font.family + " " + font.style).replace(/'/g, "")}'`;
+  }
+
   const FONT_PROPS = ["font-family", "font-weight", "font-style", "letter-spacing"];
 
   // A presentation property from style="" (wins) or the attribute.
@@ -348,11 +363,15 @@
       }
       if (!s.family) continue;
       const font = lookupFont(s.family, s.weight, s.italic, fonts);
+      font.aiName = illustratorName(font).replace(/'/g, "");
       usedFonts.set(font.ps, font);
       stripStyleProps(el, ["font-family", "font-weight", "font-style"]);
       if (useFontNames) {
+        // First entry is what Illustrator uses; the rest serve other apps/browsers.
         const fallback = /\s/.test(s.family) ? `'${s.family}'` : s.family;
-        el.setAttribute("font-family", `${font.ps}, ${fallback}`);
+        const first = illustratorName(font);
+        const list = first === font.ps ? [first, fallback] : [first, font.ps, fallback];
+        el.setAttribute("font-family", list.join(", "));
       } else {
         el.setAttribute("font-family", s.family);
       }
@@ -458,7 +477,7 @@
         $("fonts").innerHTML = list.map((f) => `
           <div class="font">
             <div class="font-name" title="${esc(f.family)} ${esc(f.style)}">${esc(f.family)} ${esc(f.style)}</div>
-            <div class="font-ps" title="${esc(f.ps)}">${esc(f.ps)}</div>
+            <div class="font-ps" title="Name Illustrator matches: ${esc(f.aiName || f.ps)}">${esc(f.aiName || f.ps)}</div>
             <div class="tag ${f.exact ? "exact" : "guess"}" title="${f.exact ? "Real PostScript name read from Figma" : "Name could not be read from Figma; built from family + style"}">${f.exact ? "Exact" : "Guessed"}</div>
           </div>`).join("");
         $("fontsBox").classList.remove("hidden");

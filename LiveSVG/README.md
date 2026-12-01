@@ -5,7 +5,7 @@ LiveSVG is a Figma plugin that exports selected layers as SVG with **editable te
 ## Features
 
 - Exports text as live `<text>` elements instead of outlines.
-- Uses the same fonts as Figma. Illustrator finds fonts by their PostScript name (for example `Arial-BoldMT`), so LiveSVG exports a small PDF of one text layer per font, reads the exact PostScript name Figma embedded, and writes it into the SVG. The panel marks each font as **exact** (read from Figma) or **guessed** (built as `Family-Style` when the name could not be read).
+- Uses the same fonts as Figma. LiveSVG exports a small PDF of one text layer per font to read the exact PostScript name Figma embedded. Illustrator's SVG import only reads the **first** `font-family` entry and needs an exact match, so LiveSVG writes the name Illustrator matches reliably first: the full name (`'Urbanist Regular'`) for fonts with standard `Family-Style` PostScript names, or the PostScript name itself for fonts like `ArialMT` or `TimesNewRomanPSMT`. This was tested in Illustrator 2027, and it still works when a static and a variable copy of the same family are installed (that case used to turn Regular into Italic). The panel marks each font as **exact** or **guessed**.
 - Converts `em` letter-spacing to absolute units, because Illustrator ignores `em`.
 - Optionally keeps Figma layer names as object names in Illustrator.
 - Exports one `.svg`, or a ZIP when several layers are selected.
@@ -30,5 +30,6 @@ There is no build step.
 
 - The same fonts must be installed on the machine running Illustrator. If a font is missing, Illustrator highlights the text in pink. The text is still editable and fixes itself once you install the font.
 - Each line of a multi-line text box comes in as a separate line of point text. Illustrator does not recreate Figma's fixed-width area text.
+- Avoid having two copies of a family installed at once (for example Google's static and variable files). If you add or remove fonts while Illustrator is open, restart Illustrator.
 - Fonts that Figma loads from the web (Google Fonts in the browser or desktop app) are often not installed on your computer, so Illustrator replaces them. Install them, or activate them in Adobe Fonts, before opening the SVG.
 - If a font is marked **guessed** and Illustrator shows the wrong one, turn off **Match Figma fonts exactly**, or pick the font again in Illustrator.
