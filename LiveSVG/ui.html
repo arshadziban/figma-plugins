@@ -93,10 +93,6 @@
     .tag { grid-row: 1 / span 2; grid-column: 2; height: 18px; padding: 0 6px; border-radius: 4px; font-size: 10px; font-weight: 500; line-height: 18px; }
     .tag.exact { background: var(--ok-bg); color: var(--ok); }
     .tag.guess { background: var(--warn-bg); color: var(--warn); }
-    .steps { margin-top: 10px; padding: 10px; border-radius: 6px; background: var(--bg-2); color: var(--text-2); }
-    .steps b { color: var(--text); font-weight: 500; }
-    .steps ol { margin: 4px 0 0 16px; }
-    .steps li + li { margin-top: 2px; }
     .hidden { display: none !important; }
   </style>
 </head>
@@ -142,14 +138,6 @@
       <div class="count" id="fontSummary"></div>
     </div>
     <div class="fonts" id="fonts"></div>
-    <div class="steps">
-      <b>Open in Illustrator</b>
-      <ol>
-        <li>Install every font above on this computer (Google Fonts used in Figma are often not installed).</li>
-        <li>Use File › Open on the .svg, not Place.</li>
-        <li>File › Save As › Adobe Illustrator (.ai).</li>
-      </ol>
-    </div>
   </section>
 
 <script>
