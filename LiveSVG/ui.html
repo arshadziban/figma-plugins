@@ -4,117 +4,218 @@
   <meta charset="UTF-8" />
   <title>LiveSVG</title>
   <style>
-    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    /* Uses Figma's theme tokens (themeColors: true) so the panel matches
+       Figma in light and dark mode. Fallbacks = Figma light theme. */
     :root {
-      --bg: #14110e; --surface: #1d1915; --surface2: #26211b; --border: #362f27;
-      --accent: #ff9a1f; --accent-dark: #e67f00; --accent-light: rgba(255,154,31,0.12);
-      --text: #f4efe9; --text-sub: #b3a798; --text-muted: #7a6f63;
-      --error: #f87171; --ok: #4ade80; --radius: 10px;
+      --bg: var(--figma-color-bg, #ffffff);
+      --bg-2: var(--figma-color-bg-secondary, #f5f5f5);
+      --bg-hover: var(--figma-color-bg-hover, #f0f0f0);
+      --border: var(--figma-color-border, #e6e6e6);
+      --text: var(--figma-color-text, #1e1e1e);
+      --text-2: var(--figma-color-text-secondary, #666666);
+      --text-3: var(--figma-color-text-tertiary, #8c8c8c);
+      --brand: var(--figma-color-bg-brand, #0d99ff);
+      --brand-hover: var(--figma-color-bg-brand-hover, #007be5);
+      --on-brand: var(--figma-color-text-onbrand, #ffffff);
+      --brand-text: var(--figma-color-text-brand, #007be5);
+      --ok: var(--figma-color-text-success, #14ae5c);
+      --ok-bg: var(--figma-color-bg-success-tertiary, #e5f4ec);
+      --warn: var(--figma-color-text-warning, #b86200);
+      --warn-bg: var(--figma-color-bg-warning-tertiary, #fff1e3);
+      --danger: var(--figma-color-text-danger, #dc3412);
+      --toggle-off: var(--figma-color-bg-tertiary, #d9d9d9);
     }
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
     body {
-      font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", sans-serif;
-      background: var(--bg); color: var(--text); font-size: 12px; line-height: 1.5;
-      padding: 16px; -webkit-font-smoothing: antialiased;
+      font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      font-size: 11px; line-height: 16px; color: var(--text); background: var(--bg);
+      -webkit-font-smoothing: antialiased; user-select: none;
     }
-    .header { display: flex; gap: 11px; align-items: center; margin-bottom: 16px; }
-    .logo {
-      width: 36px; height: 36px; border-radius: 9px; flex-shrink: 0;
-      background: linear-gradient(135deg, #ffb347, #ff7a00);
-      display: flex; align-items: center; justify-content: center;
-      font-weight: 800; font-size: 15px; color: #2a1600; font-family: Georgia, serif;
-    }
-    .title { font-size: 15px; font-weight: 700; }
-    .sub { color: var(--text-sub); font-size: 11px; }
-    .label { font-size: 10px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--text-muted); margin: 14px 0 6px; }
-    .card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); }
-    .list { max-height: 190px; overflow-y: auto; }
-    .row { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-bottom: 1px solid var(--border); }
-    .row:last-child { border-bottom: none; }
-    .row .name { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 600; }
-    .row .meta { color: var(--text-muted); font-size: 11px; white-space: nowrap; }
-    .badge { font-size: 10px; padding: 1px 6px; border-radius: 99px; background: var(--accent-light); color: var(--accent); white-space: nowrap; }
-    .badge.none { background: var(--surface2); color: var(--text-muted); }
-    .empty { padding: 22px 12px; text-align: center; color: var(--text-muted); }
-    .opt { display: flex; gap: 9px; align-items: flex-start; padding: 9px 10px; cursor: pointer; border-bottom: 1px solid var(--border); }
-    .opt:last-child { border-bottom: none; }
-    .opt input { accent-color: var(--accent); margin-top: 2px; }
-    .opt b { display: block; font-weight: 600; }
-    .opt span { color: var(--text-muted); font-size: 11px; }
-    button {
-      width: 100%; margin-top: 14px; padding: 11px; border: none; border-radius: var(--radius);
-      background: var(--accent); color: #2a1600; font-weight: 700; font-size: 13px; cursor: pointer;
-    }
-    button:hover:not(:disabled) { background: var(--accent-dark); }
-    button:disabled { opacity: .4; cursor: default; }
-    .status { margin-top: 10px; font-size: 11px; color: var(--text-sub); min-height: 16px; }
-    .status.error { color: var(--error); }
+    svg { display: block; flex-shrink: 0; }
+
+    /* Header */
+    .header { display: flex; align-items: center; gap: 10px; padding: 14px 16px 12px; border-bottom: 1px solid var(--border); }
+    .mark { width: 28px; height: 28px; border-radius: 7px; background: var(--brand); color: var(--on-brand); display: grid; place-items: center; }
+    .title { font-size: 13px; font-weight: 600; line-height: 18px; }
+    .subtitle { color: var(--text-2); }
+
+    /* Sections */
+    .section { padding: 12px 16px; border-bottom: 1px solid var(--border); }
+    .section-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
+    .section-title { font-weight: 600; }
+    .count { color: var(--text-3); }
+
+    /* Layer list */
+    .layers { border: 1px solid var(--border); border-radius: 6px; max-height: 168px; overflow-y: auto; }
+    .layer { display: flex; align-items: center; gap: 8px; height: 32px; padding: 0 10px; }
+    .layer + .layer { border-top: 1px solid var(--border); }
+    .layer:hover { background: var(--bg-hover); }
+    .layer svg { color: var(--text-3); }
+    .layer-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .layer-meta { color: var(--text-3); font-variant-numeric: tabular-nums; white-space: nowrap; }
+    .chip { display: inline-flex; align-items: center; gap: 3px; height: 16px; padding: 0 5px; border-radius: 4px; background: var(--bg-2); color: var(--text-2); white-space: nowrap; }
+    .chip.none { color: var(--text-3); }
+    .empty { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 20px 12px; border: 1px dashed var(--border); border-radius: 6px; color: var(--text-3); text-align: center; }
+    .empty svg { color: var(--text-3); }
+
+    /* Settings rows with switches */
+    .setting { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding: 6px 0; cursor: pointer; }
+    .setting-text b { display: block; font-weight: 500; }
+    .setting-text span { color: var(--text-2); }
+    .switch { position: relative; flex-shrink: 0; width: 26px; height: 14px; margin-top: 1px; }
+    .switch input { position: absolute; opacity: 0; inset: 0; margin: 0; cursor: pointer; }
+    .switch i { position: absolute; inset: 0; border-radius: 7px; background: var(--toggle-off); transition: background .15s; pointer-events: none; }
+    .switch i::after { content: ""; position: absolute; top: 2px; left: 2px; width: 10px; height: 10px; border-radius: 50%; background: #fff; transition: transform .15s; box-shadow: 0 1px 2px rgba(0,0,0,.2); }
+    .switch input:checked + i { background: var(--brand); }
+    .switch input:checked + i::after { transform: translateX(12px); }
+    .switch input:focus-visible + i { outline: 2px solid var(--brand); outline-offset: 2px; }
+
+    /* Footer / action */
+    .footer { padding: 12px 16px 14px; }
+    .btn { display: flex; align-items: center; justify-content: center; gap: 6px; width: 100%; height: 32px; border: none; border-radius: 6px; background: var(--brand); color: var(--on-brand); font: inherit; font-weight: 500; cursor: pointer; }
+    .btn:hover:not(:disabled) { background: var(--brand-hover); }
+    .btn:disabled { opacity: .4; cursor: default; }
+    .btn.busy { opacity: 1; cursor: progress; }
+    .spinner { width: 12px; height: 12px; border: 1.5px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: spin .7s linear infinite; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    .status { display: flex; align-items: center; gap: 6px; min-height: 16px; margin-top: 8px; color: var(--text-2); }
+    .status:empty { display: none; }
     .status.ok { color: var(--ok); }
-    .fonts { padding: 9px 10px; }
-    .fonts code { display: inline-block; margin: 2px 4px 2px 0; padding: 1px 6px; border-radius: 5px; background: var(--surface2); font-size: 11px; color: var(--text); }
-    .font-row { display: flex; align-items: center; gap: 6px; padding: 3px 0; }
-    .font-row span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .font-row em { font-style: normal; font-size: 10px; padding: 1px 6px; border-radius: 99px; }
-    .font-row em.exact { background: rgba(74,222,128,0.12); color: var(--ok); }
-    .font-row em.guess { background: var(--accent-light); color: var(--accent); }
-    .hint { color: var(--text-muted); font-size: 11px; margin-top: 6px; }
-    .hidden { display: none; }
+    .status.error { color: var(--danger); }
+
+    /* Font report */
+    .report { padding: 12px 16px 14px; border-top: 1px solid var(--border); }
+    .fonts { border: 1px solid var(--border); border-radius: 6px; overflow: hidden; }
+    .font { display: grid; grid-template-columns: 1fr auto; gap: 1px 8px; align-items: center; padding: 7px 10px; }
+    .font + .font { border-top: 1px solid var(--border); }
+    .font-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
+    .font-ps { grid-column: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-3); font-family: "SF Mono", Menlo, Consolas, monospace; font-size: 10px; user-select: text; }
+    .tag { grid-row: 1 / span 2; grid-column: 2; height: 18px; padding: 0 6px; border-radius: 4px; font-size: 10px; font-weight: 500; line-height: 18px; }
+    .tag.exact { background: var(--ok-bg); color: var(--ok); }
+    .tag.guess { background: var(--warn-bg); color: var(--warn); }
+    .steps { margin-top: 10px; padding: 10px; border-radius: 6px; background: var(--bg-2); color: var(--text-2); }
+    .steps b { color: var(--text); font-weight: 500; }
+    .steps ol { margin: 4px 0 0 16px; }
+    .steps li + li { margin-top: 2px; }
+    .hidden { display: none !important; }
   </style>
 </head>
 <body>
-  <div class="header">
-    <div class="logo">Tt</div>
+  <header class="header">
+    <div class="mark">
+      <svg width="16" height="16" viewBox="0 0 16 16" fill="none"><path d="M3 3.5h10M8 3.5V13M6 13h4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+    </div>
     <div>
       <div class="title">LiveSVG</div>
-      <div class="sub">SVG export with editable text for Illustrator</div>
+      <div class="subtitle">Export SVG with editable text for Illustrator</div>
     </div>
-  </div>
+  </header>
 
-  <div class="label">Selection</div>
-  <div class="card list" id="list"><div class="empty">Select one or more frames or layers.</div></div>
+  <section class="section">
+    <div class="section-head">
+      <div class="section-title">Layers</div>
+      <div class="count" id="count"></div>
+    </div>
+    <div id="list"></div>
+  </section>
 
-  <div class="label">Options</div>
-  <div class="card">
-    <label class="opt"><input type="checkbox" id="optFonts" checked />
-      <div><b>Match Figma fonts exactly</b><span>Reads each font's real name from Figma (e.g. Arial-BoldMT) so Illustrator uses the same font and weight</span></div>
+  <section class="section">
+    <div class="section-head"><div class="section-title">Settings</div></div>
+    <label class="setting">
+      <div class="setting-text"><b>Match Figma fonts exactly</b><span>Uses each font's real PostScript name so Illustrator picks the same font and weight</span></div>
+      <span class="switch"><input type="checkbox" id="optFonts" checked /><i></i></span>
     </label>
-    <label class="opt"><input type="checkbox" id="optNames" checked />
-      <div><b>Keep layer names</b><span>Figma layer names become object names in Illustrator</span></div>
+    <label class="setting">
+      <div class="setting-text"><b>Keep layer names</b><span>Figma layer names become object names in Illustrator</span></div>
+      <span class="switch"><input type="checkbox" id="optNames" checked /><i></i></span>
     </label>
-  </div>
+  </section>
 
-  <button id="exportBtn" disabled>Export SVG</button>
-  <div class="status" id="status"></div>
+  <footer class="footer">
+    <button class="btn" id="exportBtn" disabled>Export SVG</button>
+    <div class="status" id="status"></div>
+  </footer>
 
-  <div id="fontsBox" class="hidden">
-    <div class="label">Fonts to install for Illustrator</div>
-    <div class="card fonts" id="fonts"></div>
-    <div class="hint">“exact” = the real font name read from Figma, so Illustrator uses the identical font. The font must be installed on this computer: fonts Figma loads from the web (Google Fonts) are often not installed, so Illustrator swaps them. Install or activate them, then File › Open the .svg and Save As › .ai.</div>
-  </div>
+  <section class="report hidden" id="fontsBox">
+    <div class="section-head">
+      <div class="section-title">Fonts</div>
+      <div class="count" id="fontSummary"></div>
+    </div>
+    <div class="fonts" id="fonts"></div>
+    <div class="steps">
+      <b>Open in Illustrator</b>
+      <ol>
+        <li>Install every font above on this computer (Google Fonts used in Figma are often not installed).</li>
+        <li>Use File › Open on the .svg, not Place.</li>
+        <li>File › Save As › Adobe Illustrator (.ai).</li>
+      </ol>
+    </div>
+  </section>
 
 <script>
   let nodes = [];
+  let busy = false;
   const $ = (id) => document.getElementById(id);
   const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 
+  const ICONS = {
+    FRAME: '<path d="M4.5 1.5v11M9.5 1.5v11M1.5 4.5h11M1.5 9.5h11" stroke="currentColor"/>',
+    GROUP: '<path d="M2 4V2h2M10 2h2v2M12 10v2h-2M4 12H2v-2" stroke="currentColor"/>',
+    COMPONENT: '<path d="M7 1.5 9 3.5 7 5.5 5 3.5zM3.5 5 5.5 7 3.5 9 1.5 7zM10.5 5 12.5 7 10.5 9 8.5 7zM7 8.5 9 10.5 7 12.5 5 10.5z" stroke="currentColor"/>',
+    TEXT: '<path d="M2.5 3h9M7 3v8.5" stroke="currentColor" stroke-width="1.2"/>',
+    OTHER: '<path d="M3 11 11 3" stroke="currentColor"/><circle cx="3" cy="11" r="1.5" stroke="currentColor"/><circle cx="11" cy="3" r="1.5" stroke="currentColor"/>',
+  };
+  const iconFor = (type) => {
+    const key = type === "INSTANCE" ? "COMPONENT" : type === "SECTION" ? "FRAME" : ICONS[type] ? type : "OTHER";
+    return `<svg width="14" height="14" viewBox="0 0 14 14" fill="none">${ICONS[key]}</svg>`;
+  };
+
   function setStatus(text, kind) {
-    $("status").textContent = text || "";
+    const icon = kind === "ok"
+      ? '<svg width="12" height="12" viewBox="0 0 12 12" fill="none"><path d="m2.5 6.2 2.3 2.3 4.7-5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>'
+      : kind === "error"
+      ? '<svg width="12" height="12" viewBox="0 0 12 12" fill="none"><circle cx="6" cy="6" r="5" stroke="currentColor"/><path d="M6 3.5v3M6 8.3v.2" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>'
+      : "";
+    $("status").innerHTML = text ? icon + `<span>${esc(text)}</span>` : "";
     $("status").className = "status" + (kind ? " " + kind : "");
   }
 
+  function setBusy(on, label) {
+    busy = on;
+    const btn = $("exportBtn");
+    btn.classList.toggle("busy", on);
+    if (on) {
+      btn.disabled = true;
+      btn.innerHTML = `<span class="spinner"></span>${esc(label || "Exporting…")}`;
+    } else {
+      render();
+    }
+  }
+
   function render() {
-    $("exportBtn").disabled = nodes.length === 0;
-    $("exportBtn").textContent = nodes.length > 1 ? `Export ${nodes.length} SVGs (ZIP)` : "Export SVG";
+    const btn = $("exportBtn");
+    const texts = nodes.reduce((s, n) => s + n.textCount, 0);
+    $("count").textContent = nodes.length ? `${nodes.length} selected · ${texts} text` : "";
+    if (!busy) {
+      btn.disabled = nodes.length === 0;
+      btn.textContent = nodes.length > 1 ? `Export ${nodes.length} SVGs as ZIP` : "Export SVG";
+    }
     if (!nodes.length) {
-      $("list").innerHTML = '<div class="empty">Select one or more frames or layers.</div>';
+      $("list").innerHTML = `<div class="empty">
+        <svg width="20" height="20" viewBox="0 0 20 20" fill="none"><path d="M4 3l11 6.5-5 1.2-2.3 4.8z" stroke="currentColor" stroke-linejoin="round"/></svg>
+        Select frames or layers on the canvas</div>`;
       return;
     }
-    $("list").innerHTML = nodes.map((n) => `
-      <div class="row">
-        <div class="name" title="${esc(n.name)}">${esc(n.name)}</div>
-        <div class="meta">${n.width}×${n.height}</div>
-        <div class="badge ${n.textCount ? "" : "none"}">${n.textCount} text</div>
-      </div>`).join("");
+    $("list").innerHTML = `<div class="layers">${nodes.map((n) => `
+      <div class="layer">
+        ${iconFor(n.type)}
+        <div class="layer-name" title="${esc(n.name)}">${esc(n.name)}</div>
+        <div class="layer-meta">${n.width} × ${n.height}</div>
+        <div class="chip ${n.textCount ? "" : "none"}">${n.textCount} Tt</div>
+      </div>`).join("")}</div>`;
   }
+
+  render();
 
   // ── SVG clean-up for Illustrator ─────────────────────────────
   const WEIGHT_NAMES = { 100: "Thin", 200: "ExtraLight", 300: "Light", 400: "Regular", 500: "Medium", 600: "SemiBold", 700: "Bold", 800: "ExtraBold", 900: "Black" };
@@ -155,10 +256,17 @@
   }
 
   // key "family|weight|italic" -> { ps, family, style, exact }
+  // Italic PostScript names: Lato-Italic, Helvetica-Oblique, SourceSansPro-BoldIt, MinionPro-It
+  function isItalicName(n) {
+    const style = n.split("-").slice(1).join("-");
+    return /italic|oblique|slant/i.test(n) || /(^|[a-z])It$/.test(style) || /^It([A-Z]|$)/.test(style);
+  }
+
   function resolveFonts(list) {
     const map = {};
     for (const f of list) {
-      const names = pdfFontNames(f.pdf);
+      // Never let an upright font pick an italic name (or the reverse).
+      const names = pdfFontNames(f.pdf).filter((n) => isItalicName(n) === !!f.italic);
       const target = comparable(f.family + f.style);
       let ps = names.find((n) => comparable(n) === target);
       if (!ps && names.length === 1 && comparable(names[0]).startsWith(norm(f.family).slice(0, 3))) ps = names[0];
@@ -178,32 +286,79 @@
     return { ps: guessPs(family, style), family, style, exact: false };
   }
 
+  const FONT_PROPS = ["font-family", "font-weight", "font-style", "letter-spacing"];
+
+  // A presentation property from style="" (wins) or the attribute.
+  function readProp(el, name) {
+    const st = el.getAttribute("style");
+    if (st) {
+      const m = st.match(new RegExp("(?:^|;)\\s*" + name + "\\s*:\\s*([^;]+)"));
+      if (m) return m[1].trim();
+    }
+    return el.hasAttribute(name) ? el.getAttribute(name) : null;
+  }
+
+  function effective(el, name) {
+    for (let n = el; n && n.nodeType === 1; n = n.parentNode) {
+      const v = readProp(n, name);
+      if (v != null && v !== "inherit") return v;
+    }
+    return null;
+  }
+
+  function stripStyleProps(el, names) {
+    const st = el.getAttribute("style");
+    if (!st) return;
+    const kept = st.split(";").filter((d) => d.trim() && !names.includes(d.split(":")[0].trim()));
+    if (kept.length) el.setAttribute("style", kept.join(";"));
+    else el.removeAttribute("style");
+  }
+
   function fixSvg(svg, fonts, useFontNames, usedFonts) {
     const doc = new DOMParser().parseFromString(svg, "image/svg+xml");
     if (doc.getElementsByTagName("parsererror").length) return svg;
 
-    for (const t of doc.getElementsByTagName("text")) {
-      const size = parseFloat(t.getAttribute("font-size")) || 16;
+    // Pass 1: read each text/tspan's *effective* (inherited) font before
+    // changing anything, so rewriting a parent can't leak into its children.
+    const els = Array.from(doc.getElementsByTagName("text")).concat(Array.from(doc.getElementsByTagName("tspan")));
+    const specs = [];
+    for (const el of els) {
+      const own = FONT_PROPS.some((p) => readProp(el, p) != null);
+      if (el.localName === "tspan" && !own) continue; // plain line tspan: inherits from <text>
+      const famRaw = effective(el, "font-family");
+      specs.push({
+        el,
+        family: famRaw ? famRaw.split(",")[0].trim().replace(/^['"]|['"]$/g, "") : null,
+        weight: normWeight(effective(el, "font-weight")),
+        italic: /italic|oblique/i.test(effective(el, "font-style") || ""),
+        size: parseFloat(effective(el, "font-size")) || 16,
+        ls: readProp(el, "letter-spacing"),
+      });
+    }
 
+    // Pass 2: write explicit, unambiguous font info on every element.
+    for (const s of specs) {
+      const el = s.el;
       // Illustrator ignores em letter-spacing — convert to user units.
-      const ls = t.getAttribute("letter-spacing");
-      if (ls) {
-        const v = parseFloat(ls);
-        if (!v) t.removeAttribute("letter-spacing");
-        else if (/em$/.test(ls)) t.setAttribute("letter-spacing", +(v * size).toFixed(3));
+      if (s.ls != null) {
+        const v = parseFloat(s.ls);
+        stripStyleProps(el, ["letter-spacing"]);
+        el.removeAttribute("letter-spacing");
+        if (v) el.setAttribute("letter-spacing", /em$/.test(s.ls) ? +(v * s.size).toFixed(3) : v);
       }
-
-      const famAttr = t.getAttribute("font-family");
-      if (!famAttr) continue;
-      const family = famAttr.split(",")[0].trim().replace(/^['"]|['"]$/g, "");
-      const weight = normWeight(t.getAttribute("font-weight"));
-      const italic = /italic|oblique/i.test(t.getAttribute("font-style") || "");
-      const font = lookupFont(family, weight, italic, fonts);
+      if (!s.family) continue;
+      const font = lookupFont(s.family, s.weight, s.italic, fonts);
       usedFonts.set(font.ps, font);
+      stripStyleProps(el, ["font-family", "font-weight", "font-style"]);
       if (useFontNames) {
-        const fallback = /\s/.test(family) ? `'${family}'` : family;
-        t.setAttribute("font-family", `${font.ps}, ${fallback}`);
+        const fallback = /\s/.test(s.family) ? `'${s.family}'` : s.family;
+        el.setAttribute("font-family", `${font.ps}, ${fallback}`);
+      } else {
+        el.setAttribute("font-family", s.family);
       }
+      // Explicit weight + style so a family-name fallback can't land on Italic.
+      el.setAttribute("font-weight", String(s.weight));
+      el.setAttribute("font-style", s.italic ? "italic" : "normal");
     }
     return '<?xml version="1.0" encoding="UTF-8"?>\n' + new XMLSerializer().serializeToString(doc.documentElement);
   }
@@ -268,9 +423,10 @@
 
   // ── Wiring ───────────────────────────────────────────────────
   $("exportBtn").onclick = () => {
-    $("exportBtn").disabled = true;
+    if (busy || !nodes.length) return;
     $("fontsBox").classList.add("hidden");
-    setStatus("Exporting…");
+    setStatus("");
+    setBusy(true, "Exporting…");
     parent.postMessage({ pluginMessage: { type: "export", ids: nodes.map((n) => n.id), keepNames: $("optNames").checked } }, "*");
   };
 
@@ -278,8 +434,8 @@
     const msg = e.data.pluginMessage;
     if (!msg) return;
     if (msg.type === "selection") { nodes = msg.nodes; render(); }
-    if (msg.type === "progress") setStatus(msg.message);
-    if (msg.type === "error") { setStatus(msg.message, "error"); render(); }
+    if (msg.type === "progress" && busy) setBusy(true, msg.message);
+    if (msg.type === "error") { setBusy(false); setStatus(msg.message, "error"); }
     if (msg.type === "exported") {
       const usedFonts = new Map(), usedNames = new Set(), enc = new TextEncoder();
       const fonts = resolveFonts(msg.fonts || []);
@@ -293,23 +449,25 @@
         const zip = buildZip(files.map((f) => ({ name: f.name, data: enc.encode(f.text) })));
         download(new Blob([zip], { type: "application/zip" }), "livesvg-export.zip");
       }
-      setStatus(`Exported ${files.length} file${files.length === 1 ? "" : "s"} with live text.`, "ok");
+      setBusy(false);
+      setStatus(files.length === 1 ? `Saved ${files[0].name}` : `Saved ${files.length} SVGs as livesvg-export.zip`, "ok");
       if (usedFonts.size) {
-        $("fonts").innerHTML = [...usedFonts.values()]
-          .sort((a, b) => a.ps.localeCompare(b.ps))
-          .map((f) => `<div class="font-row">
-              <span>${esc(f.family)} ${esc(f.style)}</span>
-              <code>${esc(f.ps)}</code>
-              <em class="${f.exact ? "exact" : "guess"}">${f.exact ? "exact" : "guessed"}</em>
-            </div>`).join("");
+        const list = [...usedFonts.values()].sort((a, b) => a.ps.localeCompare(b.ps));
+        const exact = list.filter((f) => f.exact).length;
+        $("fontSummary").textContent = `${list.length} font${list.length === 1 ? "" : "s"} · ${exact} exact`;
+        $("fonts").innerHTML = list.map((f) => `
+          <div class="font">
+            <div class="font-name" title="${esc(f.family)} ${esc(f.style)}">${esc(f.family)} ${esc(f.style)}</div>
+            <div class="font-ps" title="${esc(f.ps)}">${esc(f.ps)}</div>
+            <div class="tag ${f.exact ? "exact" : "guess"}" title="${f.exact ? "Real PostScript name read from Figma" : "Name could not be read from Figma; built from family + style"}">${f.exact ? "Exact" : "Guessed"}</div>
+          </div>`).join("");
         $("fontsBox").classList.remove("hidden");
       }
-      render();
     }
   };
 
   function fitWindow() {
-    parent.postMessage({ pluginMessage: { type: "resize", height: document.body.scrollHeight + 4 } }, "*");
+    parent.postMessage({ pluginMessage: { type: "resize", height: document.body.scrollHeight } }, "*");
   }
   new ResizeObserver(fitWindow).observe(document.body);
 </script>

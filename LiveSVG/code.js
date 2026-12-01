@@ -3,7 +3,7 @@
 // outlined, and samples every font used so the UI can rewrite font-family to
 // the exact PostScript names Illustrator matches fonts by.
 
-figma.showUI(__html__, { width: 360, height: 520, title: "LiveSVG" });
+figma.showUI(__html__, { width: 360, height: 480, title: "LiveSVG", themeColors: true });
 
 function textNodesIn(node) {
   if (node.type === "TEXT") return [node];
