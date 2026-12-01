@@ -1,0 +1,317 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>LiveSVG</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --bg: #14110e; --surface: #1d1915; --surface2: #26211b; --border: #362f27;
+      --accent: #ff9a1f; --accent-dark: #e67f00; --accent-light: rgba(255,154,31,0.12);
+      --text: #f4efe9; --text-sub: #b3a798; --text-muted: #7a6f63;
+      --error: #f87171; --ok: #4ade80; --radius: 10px;
+    }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", sans-serif;
+      background: var(--bg); color: var(--text); font-size: 12px; line-height: 1.5;
+      padding: 16px; -webkit-font-smoothing: antialiased;
+    }
+    .header { display: flex; gap: 11px; align-items: center; margin-bottom: 16px; }
+    .logo {
+      width: 36px; height: 36px; border-radius: 9px; flex-shrink: 0;
+      background: linear-gradient(135deg, #ffb347, #ff7a00);
+      display: flex; align-items: center; justify-content: center;
+      font-weight: 800; font-size: 15px; color: #2a1600; font-family: Georgia, serif;
+    }
+    .title { font-size: 15px; font-weight: 700; }
+    .sub { color: var(--text-sub); font-size: 11px; }
+    .label { font-size: 10px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--text-muted); margin: 14px 0 6px; }
+    .card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); }
+    .list { max-height: 190px; overflow-y: auto; }
+    .row { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-bottom: 1px solid var(--border); }
+    .row:last-child { border-bottom: none; }
+    .row .name { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 600; }
+    .row .meta { color: var(--text-muted); font-size: 11px; white-space: nowrap; }
+    .badge { font-size: 10px; padding: 1px 6px; border-radius: 99px; background: var(--accent-light); color: var(--accent); white-space: nowrap; }
+    .badge.none { background: var(--surface2); color: var(--text-muted); }
+    .empty { padding: 22px 12px; text-align: center; color: var(--text-muted); }
+    .opt { display: flex; gap: 9px; align-items: flex-start; padding: 9px 10px; cursor: pointer; border-bottom: 1px solid var(--border); }
+    .opt:last-child { border-bottom: none; }
+    .opt input { accent-color: var(--accent); margin-top: 2px; }
+    .opt b { display: block; font-weight: 600; }
+    .opt span { color: var(--text-muted); font-size: 11px; }
+    button {
+      width: 100%; margin-top: 14px; padding: 11px; border: none; border-radius: var(--radius);
+      background: var(--accent); color: #2a1600; font-weight: 700; font-size: 13px; cursor: pointer;
+    }
+    button:hover:not(:disabled) { background: var(--accent-dark); }
+    button:disabled { opacity: .4; cursor: default; }
+    .status { margin-top: 10px; font-size: 11px; color: var(--text-sub); min-height: 16px; }
+    .status.error { color: var(--error); }
+    .status.ok { color: var(--ok); }
+    .fonts { padding: 9px 10px; }
+    .fonts code { display: inline-block; margin: 2px 4px 2px 0; padding: 1px 6px; border-radius: 5px; background: var(--surface2); font-size: 11px; color: var(--text); }
+    .font-row { display: flex; align-items: center; gap: 6px; padding: 3px 0; }
+    .font-row span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .font-row em { font-style: normal; font-size: 10px; padding: 1px 6px; border-radius: 99px; }
+    .font-row em.exact { background: rgba(74,222,128,0.12); color: var(--ok); }
+    .font-row em.guess { background: var(--accent-light); color: var(--accent); }
+    .hint { color: var(--text-muted); font-size: 11px; margin-top: 6px; }
+    .hidden { display: none; }
+  </style>
+</head>
+<body>
+  <div class="header">
+    <div class="logo">Tt</div>
+    <div>
+      <div class="title">LiveSVG</div>
+      <div class="sub">SVG export with editable text for Illustrator</div>
+    </div>
+  </div>
+
+  <div class="label">Selection</div>
+  <div class="card list" id="list"><div class="empty">Select one or more frames or layers.</div></div>
+
+  <div class="label">Options</div>
+  <div class="card">
+    <label class="opt"><input type="checkbox" id="optFonts" checked />
+      <div><b>Match Figma fonts exactly</b><span>Reads each font's real name from Figma (e.g. Arial-BoldMT) so Illustrator uses the same font and weight</span></div>
+    </label>
+    <label class="opt"><input type="checkbox" id="optNames" checked />
+      <div><b>Keep layer names</b><span>Figma layer names become object names in Illustrator</span></div>
+    </label>
+  </div>
+
+  <button id="exportBtn" disabled>Export SVG</button>
+  <div class="status" id="status"></div>
+
+  <div id="fontsBox" class="hidden">
+    <div class="label">Fonts to install for Illustrator</div>
+    <div class="card fonts" id="fonts"></div>
+    <div class="hint">“exact” = the real font name read from Figma, so Illustrator uses the identical font. The font must be installed on this computer: fonts Figma loads from the web (Google Fonts) are often not installed, so Illustrator swaps them. Install or activate them, then File › Open the .svg and Save As › .ai.</div>
+  </div>
+
+<script>
+  let nodes = [];
+  const $ = (id) => document.getElementById(id);
+  const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+
+  function setStatus(text, kind) {
+    $("status").textContent = text || "";
+    $("status").className = "status" + (kind ? " " + kind : "");
+  }
+
+  function render() {
+    $("exportBtn").disabled = nodes.length === 0;
+    $("exportBtn").textContent = nodes.length > 1 ? `Export ${nodes.length} SVGs (ZIP)` : "Export SVG";
+    if (!nodes.length) {
+      $("list").innerHTML = '<div class="empty">Select one or more frames or layers.</div>';
+      return;
+    }
+    $("list").innerHTML = nodes.map((n) => `
+      <div class="row">
+        <div class="name" title="${esc(n.name)}">${esc(n.name)}</div>
+        <div class="meta">${n.width}×${n.height}</div>
+        <div class="badge ${n.textCount ? "" : "none"}">${n.textCount} text</div>
+      </div>`).join("");
+  }
+
+  // ── SVG clean-up for Illustrator ─────────────────────────────
+  const WEIGHT_NAMES = { 100: "Thin", 200: "ExtraLight", 300: "Light", 400: "Regular", 500: "Medium", 600: "SemiBold", 700: "Bold", 800: "ExtraBold", 900: "Black" };
+
+  function normWeight(w) {
+    if (!w || w === "normal") return 400;
+    if (w === "bold") return 700;
+    const n = parseInt(w, 10);
+    return isNaN(n) ? 400 : n;
+  }
+
+  const norm = (s) => String(s).toLowerCase().replace(/[^a-z0-9]/g, "");
+  // Comparable form of a PostScript name or family+style: drops "Regular"
+  // and vendor suffixes like Arial-BoldMT / TimesNewRomanPSMT.
+  const comparable = (s) => norm(s).replace(/regular/g, "").replace(/(psmt|mt|ps)$/, "");
+
+  // Real PostScript names of the fonts embedded in a Figma-exported PDF.
+  function pdfFontNames(bytes) {
+    if (!bytes) return [];
+    const u8 = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
+    let s = "";
+    for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000));
+    const names = new Set();
+    const re = /\/(?:BaseFont|FontName)\s*\/([^\s\/\[\]<>(){}%]+)/g;
+    let m;
+    while ((m = re.exec(s))) {
+      const n = m[1]
+        .replace(/#([0-9a-fA-F]{2})/g, (_, h) => String.fromCharCode(parseInt(h, 16)))
+        .replace(/^[A-Z]{6}\+/, "")          // subset tag, e.g. ABCDEF+Inter-Bold
+        .replace(/-Identity-[HV]$/, "");
+      if (n) names.add(n);
+    }
+    return [...names];
+  }
+
+  function guessPs(family, style) {
+    return family.replace(/\s+/g, "") + "-" + style.replace(/\s+/g, "");
+  }
+
+  // key "family|weight|italic" -> { ps, family, style, exact }
+  function resolveFonts(list) {
+    const map = {};
+    for (const f of list) {
+      const names = pdfFontNames(f.pdf);
+      const target = comparable(f.family + f.style);
+      let ps = names.find((n) => comparable(n) === target);
+      if (!ps && names.length === 1 && comparable(names[0]).startsWith(norm(f.family).slice(0, 3))) ps = names[0];
+      map[f.key] = { ps: ps || guessPs(f.family, f.style), family: f.family, style: f.style, weight: f.weight, italic: f.italic, exact: !!ps };
+    }
+    return map;
+  }
+
+  function lookupFont(family, weight, italic, fonts) {
+    const hit = fonts[`${family}|${weight}|${italic ? 1 : 0}`];
+    if (hit) return hit;
+    // Same family, nearest weight (covers "bold" vs 700 style mismatches).
+    const same = Object.values(fonts).filter((f) => f.family === family && !!f.italic === italic);
+    if (same.length) return same.sort((a, b) => Math.abs(a.weight - weight) - Math.abs(b.weight - weight))[0];
+    const base = WEIGHT_NAMES[Math.round(weight / 100) * 100] || "Regular";
+    const style = italic ? (base === "Regular" ? "Italic" : base + " Italic") : base;
+    return { ps: guessPs(family, style), family, style, exact: false };
+  }
+
+  function fixSvg(svg, fonts, useFontNames, usedFonts) {
+    const doc = new DOMParser().parseFromString(svg, "image/svg+xml");
+    if (doc.getElementsByTagName("parsererror").length) return svg;
+
+    for (const t of doc.getElementsByTagName("text")) {
+      const size = parseFloat(t.getAttribute("font-size")) || 16;
+
+      // Illustrator ignores em letter-spacing — convert to user units.
+      const ls = t.getAttribute("letter-spacing");
+      if (ls) {
+        const v = parseFloat(ls);
+        if (!v) t.removeAttribute("letter-spacing");
+        else if (/em$/.test(ls)) t.setAttribute("letter-spacing", +(v * size).toFixed(3));
+      }
+
+      const famAttr = t.getAttribute("font-family");
+      if (!famAttr) continue;
+      const family = famAttr.split(",")[0].trim().replace(/^['"]|['"]$/g, "");
+      const weight = normWeight(t.getAttribute("font-weight"));
+      const italic = /italic|oblique/i.test(t.getAttribute("font-style") || "");
+      const font = lookupFont(family, weight, italic, fonts);
+      usedFonts.set(font.ps, font);
+      if (useFontNames) {
+        const fallback = /\s/.test(family) ? `'${family}'` : family;
+        t.setAttribute("font-family", `${font.ps}, ${fallback}`);
+      }
+    }
+    return '<?xml version="1.0" encoding="UTF-8"?>\n' + new XMLSerializer().serializeToString(doc.documentElement);
+  }
+
+  // ── Download helpers ─────────────────────────────────────────
+  function safeName(name, used) {
+    let base = (name || "export").replace(/[\\/:*?"<>|]+/g, "-").trim() || "export";
+    let out = base, i = 2;
+    while (used.has(out.toLowerCase())) out = `${base}-${i++}`;
+    used.add(out.toLowerCase());
+    return out + ".svg";
+  }
+
+  function download(blob, filename) {
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url; a.download = filename;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
+  function crc32(buf) {
+    let c = 0xFFFFFFFF;
+    for (let i = 0; i < buf.length; i++) {
+      c ^= buf[i];
+      for (let j = 0; j < 8; j++) c = (c >>> 1) ^ (c & 1 ? 0xEDB88320 : 0);
+    }
+    return (c ^ 0xFFFFFFFF) >>> 0;
+  }
+
+  function buildZip(files) {
+    const enc = new TextEncoder();
+    const locals = [];
+    let offset = 0;
+    for (const f of files) {
+      const name = enc.encode(f.name), crc = crc32(f.data);
+      const lh = new Uint8Array(30 + name.length), dv = new DataView(lh.buffer);
+      dv.setUint32(0, 0x04034b50, true); dv.setUint16(4, 20, true); dv.setUint16(6, 0x0800, true); // UTF-8 names
+      dv.setUint32(14, crc, true); dv.setUint32(18, f.data.length, true); dv.setUint32(22, f.data.length, true);
+      dv.setUint16(26, name.length, true); lh.set(name, 30);
+      locals.push({ lh, data: f.data, name, crc, offset });
+      offset += lh.length + f.data.length;
+    }
+    const cdStart = offset;
+    const cds = locals.map((f) => {
+      const cd = new Uint8Array(46 + f.name.length), dv = new DataView(cd.buffer);
+      dv.setUint32(0, 0x02014b50, true); dv.setUint16(4, 20, true); dv.setUint16(6, 20, true); dv.setUint16(8, 0x0800, true);
+      dv.setUint32(16, f.crc, true); dv.setUint32(20, f.data.length, true); dv.setUint32(24, f.data.length, true);
+      dv.setUint16(28, f.name.length, true); dv.setUint32(42, f.offset, true); cd.set(f.name, 46);
+      return cd;
+    });
+    const cdSize = cds.reduce((s, c) => s + c.length, 0);
+    const eocd = new Uint8Array(22), ev = new DataView(eocd.buffer);
+    ev.setUint32(0, 0x06054b50, true); ev.setUint16(8, locals.length, true); ev.setUint16(10, locals.length, true);
+    ev.setUint32(12, cdSize, true); ev.setUint32(16, cdStart, true);
+    const parts = [...locals.flatMap((f) => [f.lh, f.data]), ...cds, eocd];
+    const out = new Uint8Array(parts.reduce((s, p) => s + p.length, 0));
+    let pos = 0;
+    for (const p of parts) { out.set(p, pos); pos += p.length; }
+    return out;
+  }
+
+  // ── Wiring ───────────────────────────────────────────────────
+  $("exportBtn").onclick = () => {
+    $("exportBtn").disabled = true;
+    $("fontsBox").classList.add("hidden");
+    setStatus("Exporting…");
+    parent.postMessage({ pluginMessage: { type: "export", ids: nodes.map((n) => n.id), keepNames: $("optNames").checked } }, "*");
+  };
+
+  window.onmessage = (e) => {
+    const msg = e.data.pluginMessage;
+    if (!msg) return;
+    if (msg.type === "selection") { nodes = msg.nodes; render(); }
+    if (msg.type === "progress") setStatus(msg.message);
+    if (msg.type === "error") { setStatus(msg.message, "error"); render(); }
+    if (msg.type === "exported") {
+      const usedFonts = new Map(), usedNames = new Set(), enc = new TextEncoder();
+      const fonts = resolveFonts(msg.fonts || []);
+      const files = msg.files.map((f) => ({
+        name: safeName(f.name, usedNames),
+        text: fixSvg(f.svg, fonts, $("optFonts").checked, usedFonts),
+      }));
+      if (files.length === 1) {
+        download(new Blob([files[0].text], { type: "image/svg+xml" }), files[0].name);
+      } else if (files.length > 1) {
+        const zip = buildZip(files.map((f) => ({ name: f.name, data: enc.encode(f.text) })));
+        download(new Blob([zip], { type: "application/zip" }), "livesvg-export.zip");
+      }
+      setStatus(`Exported ${files.length} file${files.length === 1 ? "" : "s"} with live text.`, "ok");
+      if (usedFonts.size) {
+        $("fonts").innerHTML = [...usedFonts.values()]
+          .sort((a, b) => a.ps.localeCompare(b.ps))
+          .map((f) => `<div class="font-row">
+              <span>${esc(f.family)} ${esc(f.style)}</span>
+              <code>${esc(f.ps)}</code>
+              <em class="${f.exact ? "exact" : "guess"}">${f.exact ? "exact" : "guessed"}</em>
+            </div>`).join("");
+        $("fontsBox").classList.remove("hidden");
+      }
+      render();
+    }
+  };
+
+  function fitWindow() {
+    parent.postMessage({ pluginMessage: { type: "resize", height: document.body.scrollHeight + 4 } }, "*");
+  }
+  new ResizeObserver(fitWindow).observe(document.body);
+</script>
+</body>
+</html>

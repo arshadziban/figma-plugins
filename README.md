@@ -8,6 +8,7 @@ A collection of Figma plugins built for design workflow.
 |--------|-------------|
 | **CardGlow** | Turns frames into glossy gradient cards (layered gradients, glows, sparkle, glass pills) from one colour, with 24 styles and sample content (React + TypeScript) |
 | **Gradify** | Adds a soft blurred-blob gradient behind selected frames from one colour you pick, with 128 styles, moods, adjustments and ◀ ▶ browsing (React + TypeScript) |
+| **LiveSVG** | Exports selected layers as SVG with live, editable text (not outlines) that Illustrator opens with the right fonts, so you can save as `.ai` |
 | **PDFMerge** | Merges selected frames into one multi-page PDF, with reorderable pages and a custom file name (TypeScript + pdf-lib) |
 | **PSD2Fig** | Imports a `.psd` as editable Figma layers: live text, vector shapes, groups, effects and masks, with smart objects converted to native shapes (TypeScript + ag-psd) |
 | **ShadesMaker** | Generates a full color scale (5% steps) as an Auto Layout frame from a selected rectangle's fill color |
