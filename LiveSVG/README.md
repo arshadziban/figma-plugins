@@ -11,6 +11,7 @@ LiveSVG is a Figma plugin that exports selected layers as SVG with **editable te
 - Converts `em` letter-spacing to absolute units, because Illustrator ignores `em`.
 - Optionally keeps Figma layer names as object names in Illustrator.
 - Exports one `.svg`, or a ZIP when several layers are selected.
+- Keeps images embedded in the SVG. Figma exports an image fill as an empty shape filled with a pattern, and Illustrator shows that as an empty path. LiveSVG replaces each one with a real embedded image in the same place, cropped to the shape only when Figma crops it.
 - Lists the fonts you need installed for Illustrator.
 - Runs offline. The manifest blocks all network access.
 

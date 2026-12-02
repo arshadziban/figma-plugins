@@ -424,10 +424,153 @@
     }
   }
 
+  // Figma exports an image fill as an empty shape with fill="url(#pattern)",
+  // the pattern holding <use> -> <image data:…>. Illustrator drops the image
+  // and leaves an empty path, so replace each such shape with a real embedded
+  // <image> at the same place (cropped to the shape only when Figma crops it).
+  const SVG_NS = "http://www.w3.org/2000/svg";
+  const XLINK_NS = "http://www.w3.org/1999/xlink";
+
+  const hrefOf = (el) => {
+    const a = Array.from(el.attributes).find((x) => x.localName === "href");
+    return a ? a.value : null;
+  };
+  const num = (el, n, d = 0) => (el.hasAttribute(n) ? parseFloat(el.getAttribute(n)) : d);
+
+  // Parses "matrix(a b c d e f)", "scale(x y)", "translate(x y)" lists into one matrix.
+  function parseTransform(str) {
+    let m = [1, 0, 0, 1, 0, 0];
+    const mul = (a, b) => [a[0] * b[0] + a[2] * b[1], a[1] * b[0] + a[3] * b[1], a[0] * b[2] + a[2] * b[3], a[1] * b[2] + a[3] * b[3], a[0] * b[4] + a[2] * b[5] + a[4], a[1] * b[4] + a[3] * b[5] + a[5]];
+    const re = /(matrix|scale|translate|rotate)\s*\(([^)]*)\)/g;
+    let t;
+    while ((t = re.exec(str || ""))) {
+      const v = t[2].split(/[\s,]+/).filter(Boolean).map(Number);
+      let n;
+      if (t[1] === "matrix") n = v;
+      else if (t[1] === "scale") n = [v[0], 0, 0, v.length > 1 ? v[1] : v[0], 0, 0];
+      else if (t[1] === "translate") n = [1, 0, 0, 1, v[0], v[1] || 0];
+      else {
+        const r = (v[0] * Math.PI) / 180, c = Math.cos(r), s = Math.sin(r);
+        n = [c, s, -s, c, 0, 0];
+        if (v.length === 3) n = mul(mul([1, 0, 0, 1, v[1], v[2]], n), [1, 0, 0, 1, -v[1], -v[2]]);
+      }
+      m = mul(m, n);
+    }
+    return m;
+  }
+
+  // Bounding box in the shape's own user space (what objectBoundingBox uses).
+  function shapeBBox(el) {
+    const t = el.localName;
+    if (t === "rect") return { x: num(el, "x"), y: num(el, "y"), w: num(el, "width"), h: num(el, "height") };
+    if (t === "circle") { const r = num(el, "r"); return { x: num(el, "cx") - r, y: num(el, "cy") - r, w: 2 * r, h: 2 * r }; }
+    if (t === "ellipse") { const rx = num(el, "rx"), ry = num(el, "ry"); return { x: num(el, "cx") - rx, y: num(el, "cy") - ry, w: 2 * rx, h: 2 * ry }; }
+    // Paths: let the browser measure (exact for curves).
+    try {
+      const svg = document.createElementNS(SVG_NS, "svg");
+      svg.setAttribute("style", "position:absolute;left:-99999px;top:0;visibility:hidden");
+      svg.appendChild(document.importNode(el, true));
+      document.body.appendChild(svg);
+      const b = svg.firstChild.getBBox();
+      svg.remove();
+      return { x: b.x, y: b.y, w: b.width, h: b.height };
+    } catch (e) {
+      return null;
+    }
+  }
+
+  function inlinePatternImages(doc) {
+    const byId = (id) => doc.querySelector(`[id="${CSS.escape(id)}"]`);
+    let clipN = 0;
+    const shapes = Array.from(doc.querySelectorAll("[fill^='url(#']")).filter((e) => !e.closest("defs"));
+    const touched = new Set();
+    for (const shape of shapes) {
+      const pid = shape.getAttribute("fill").match(/^url\(#([^)]+)\)$/);
+      const pattern = pid && byId(pid[1]);
+      if (!pattern || pattern.localName !== "pattern") continue;
+      if (pattern.getAttribute("patternContentUnits") !== "objectBoundingBox" || pattern.hasAttribute("patternTransform")) continue;
+      const kids = Array.from(pattern.children);
+      if (kids.length !== 1) continue;
+      let image = kids[0], useT = "";
+      if (image.localName === "use") {
+        useT = image.getAttribute("transform") || "";
+        const ref = (hrefOf(image) || "").replace(/^#/, "");
+        image = ref && byId(ref);
+      }
+      if (!image || image.localName !== "image" || !hrefOf(image)) continue;
+      const box = shapeBBox(shape);
+      if (!box || !box.w || !box.h) continue;
+
+      const iw = num(image, "width"), ih = num(image, "height");
+      const u = parseTransform(useT);
+      // Image pixel -> bbox units -> user space.
+      const m = [u[0] * box.w, u[1] * box.h, u[2] * box.w, u[3] * box.h, u[4] * box.w + box.x, u[5] * box.h + box.y];
+      const r = (v) => +v.toFixed(6);
+
+      const img = doc.createElementNS(SVG_NS, "image");
+      img.setAttribute("width", iw);
+      img.setAttribute("height", ih);
+      img.setAttribute("preserveAspectRatio", "none");
+      img.setAttributeNS(XLINK_NS, "xlink:href", hrefOf(image));
+      img.setAttribute("transform", `matrix(${m.map(r).join(" ")})`);
+      for (const a of ["opacity", "fill-opacity"]) {
+        if (shape.hasAttribute(a)) img.setAttribute("opacity", +(img.getAttribute("opacity") || 1) * num(shape, a, 1));
+      }
+      if (image.hasAttribute("data-name")) img.setAttribute("data-name", image.getAttribute("data-name"));
+
+      // Does the image exactly fill an unrounded rect? Then no crop is needed.
+      const e = 1e-3;
+      const exact = Math.abs(m[1]) < e && Math.abs(m[2]) < e &&
+        Math.abs(m[4] - box.x) < e && Math.abs(m[5] - box.y) < e &&
+        Math.abs(m[0] * iw - box.w) < e && Math.abs(m[3] * ih - box.h) < e;
+      const plainRect = shape.localName === "rect" && !num(shape, "rx") && !num(shape, "ry");
+
+      let out = img;
+      if (!(exact && plainRect)) {
+        const clip = doc.createElementNS(SVG_NS, "clipPath");
+        clip.setAttribute("id", `livesvg_imgclip${clipN++}`);
+        const c = shape.cloneNode(false);
+        for (const a of ["id", "fill", "fill-opacity", "opacity", "stroke", "stroke-width", "transform", "style"]) c.removeAttribute(a);
+        clip.appendChild(c);
+        let defs = doc.querySelector("defs");
+        if (!defs) { defs = doc.createElementNS(SVG_NS, "defs"); doc.documentElement.appendChild(defs); }
+        defs.appendChild(clip);
+        out = doc.createElementNS(SVG_NS, "g");
+        out.setAttribute("clip-path", `url(#${clip.getAttribute("id")})`);
+        out.appendChild(img);
+      }
+      if (shape.hasAttribute("id")) out.setAttribute("id", shape.getAttribute("id"));
+      if (shape.hasAttribute("transform")) {
+        if (out === img) img.setAttribute("transform", `${shape.getAttribute("transform")} ${img.getAttribute("transform")}`);
+        else out.setAttribute("transform", shape.getAttribute("transform"));
+      }
+      shape.parentNode.insertBefore(out, shape);
+      // Keep the shape only if it also draws a stroke.
+      if (shape.hasAttribute("stroke") && shape.getAttribute("stroke") !== "none") {
+        shape.setAttribute("fill", "none");
+        shape.removeAttribute("id");
+      } else {
+        shape.remove();
+      }
+      touched.add(pattern);
+      touched.add(image);
+    }
+    // Drop the pattern/image defs nothing points to any more (patterns first:
+    // they hold the <use> that references the image).
+    for (const kind of ["pattern", "image"]) {
+      const text = new XMLSerializer().serializeToString(doc.documentElement);
+      for (const el of touched) {
+        const id = el.getAttribute("id");
+        if (el.localName === kind && id && !text.includes(`#${id})`) && !text.includes(`"#${id}"`)) el.remove();
+      }
+    }
+  }
+
   function fixSvg(svg, fonts, useFontNames, usedFonts, keepNames, layers) {
     const doc = new DOMParser().parseFromString(svg, "image/svg+xml");
     if (doc.getElementsByTagName("parsererror").length) return svg;
 
+    inlinePatternImages(doc);
     flattenFrames(doc, layers);
     mergeSplitText(doc);
     if (!keepNames) stripLayerIds(doc, svg);
@@ -555,20 +698,30 @@
     if (msg.type === "progress" && busy) setBusy(true, msg.message);
     if (msg.type === "error") { setBusy(false); setStatus(msg.message, "error"); }
     if (msg.type === "exported") {
+      handleExported(msg).catch((err) => { setBusy(false); setStatus(err.message || "Export failed", "error"); });
+    }
+  };
+
+  async function handleExported(msg) {
       const usedFonts = new Map(), usedNames = new Set(), enc = new TextEncoder();
       const fonts = resolveFonts(msg.fonts || []);
       const files = msg.files.map((f) => ({
         name: safeName(f.name, usedNames),
         text: fixSvg(f.svg, fonts, $("optFonts").checked, usedFonts, $("optNames").checked, f.layers),
       }));
+
+      // Images stay embedded in the SVG, exactly as Figma exports them.
+      let saved;
       if (files.length === 1) {
         download(new Blob([files[0].text], { type: "image/svg+xml" }), files[0].name);
+        saved = `Saved ${files[0].name}`;
       } else if (files.length > 1) {
         const zip = buildZip(files.map((f) => ({ name: f.name, data: enc.encode(f.text) })));
         download(new Blob([zip], { type: "application/zip" }), "livesvg-export.zip");
+        saved = `Saved ${files.length} SVGs as livesvg-export.zip`;
       }
       setBusy(false);
-      setStatus(files.length === 1 ? `Saved ${files[0].name}` : `Saved ${files.length} SVGs as livesvg-export.zip`, "ok");
+      setStatus(saved || "Nothing to export", saved ? "ok" : "error");
       if (usedFonts.size) {
         const list = [...usedFonts.values()].sort((a, b) => a.ps.localeCompare(b.ps));
         const exact = list.filter((f) => f.exact).length;
@@ -581,8 +734,7 @@
           </div>`).join("");
         $("fontsBox").classList.remove("hidden");
       }
-    }
-  };
+  }
 
   function fitWindow() {
     parent.postMessage({ pluginMessage: { type: "resize", height: document.body.scrollHeight } }, "*");
