@@ -11,6 +11,9 @@ LiveSVG is a Figma plugin that exports selected layers as SVG with **editable te
 - Converts `em` letter-spacing to absolute units, because Illustrator ignores `em`.
 - Optionally keeps Figma layer names as object names in Illustrator.
 - Exports one `.svg`, or a ZIP when several layers are selected.
+- Reproduces layer blur and shadows exactly. Figma writes these as SVG filters, which Illustrator doesn't render the way Figma does. LiveSVG replaces each such layer with an embedded 2× PNG of exactly what Figma draws, in the same place. Layers that contain text keep their filter, so the text stays editable.
+- Sets the artboard to the Figma frame. If a frame doesn't clip its content (for example a full-bleed background), Figma's SVG grows to fit the overflow. LiveSVG makes the artboard the frame's own size and leaves the overflow outside it as bleed.
+- Fixes layer names with non-ASCII characters (Figma writes `Left · Client Projects` as `Left Â· Client Projects`) and removes the empty fill paths Figma adds to line-only vectors such as flag crosses.
 - Keeps images embedded in the SVG. Figma exports an image fill as an empty shape filled with a pattern, and Illustrator shows that as an empty path. LiveSVG replaces each one with a real embedded image in the same place, cropped to the shape only when Figma crops it.
 - Lists the fonts you need installed for Illustrator.
 - Runs offline. The manifest blocks all network access.
@@ -32,7 +35,8 @@ There is no build step.
 ## Notes
 
 - The same fonts must be installed on the machine running Illustrator. If a font is missing, Illustrator highlights the text in pink. The text is still editable and fixes itself once you install the font.
-- Each line of a multi-line text box comes in as a separate line of point text. Illustrator does not recreate Figma's fixed-width area text.
+- Every line of text lands exactly where it is in Figma. Illustrator can't read alignment or line height from SVG; it lays out joined lines left-aligned with Auto leading (120%). So LiveSVG joins a multi-line, single-style text layer into one point text with real line breaks only when that gives the same result: left-aligned lines whose line height is 120% of the font size. Centered or right-aligned text, other line heights, and mixed-style text keep one positioned line each. Illustrator opens these as separate text objects, at Figma's exact positions. Illustrator does not recreate Figma's fixed-width area text.
+- Background blur needs what sits behind the layer, so Illustrator can't reproduce it from SVG.
 - Avoid having two copies of a family installed at once (for example Google's static and variable files). If you add or remove fonts while Illustrator is open, restart Illustrator.
 - Fonts that Figma loads from the web (Google Fonts in the browser or desktop app) are often not installed on your computer, so Illustrator replaces them. Install them, or activate them in Adobe Fonts, before opening the SVG.
 - If a font is marked **guessed** and Illustrator shows the wrong one, turn off **Match Figma fonts exactly**, or pick the font again in Illustrator.

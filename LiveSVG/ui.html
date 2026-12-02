@@ -566,14 +566,162 @@
     }
   }
 
-  function fixSvg(svg, fonts, useFontNames, usedFonts, keepNames, layers) {
+  // Figma writes each line of a text layer as its own positioned <tspan>.
+  // Illustrator turns every <tspan> into a separate text object (tested in
+  // Illustrator 2027 — even unpositioned ones), so a 3-line text came in as a
+  // group of 3. Joining the lines with U+2029 (paragraph separator) inside a
+  // single <text> makes Illustrator create ONE point text with real line breaks.
+  // Illustrator can't take paragraph alignment from SVG (text-anchor, text-align
+  // and inline-size are all ignored) and always lays the lines out left-aligned
+  // with auto leading. Centered/right text is still joined into one object,
+  // anchored at the widest line's left edge so that line stays exactly in place.
+  // Mixed-style text keeps its tspans: Illustrator splits at every tspan anyway.
+  //
+  // That layout is only identical to Figma's when every line starts at the same
+  // x (left-aligned) and the baselines are 120% of the font size apart. Anything
+  // else (centered/right text, other line heights) keeps one positioned <tspan>
+  // per line so every line lands exactly where it is in Figma.
+  function joinTextLines(doc) {
+    for (const text of Array.from(doc.getElementsByTagName("text"))) {
+      const kids = Array.from(text.childNodes).filter((n) => n.nodeType === 1 || n.textContent.trim());
+      if (kids.length < 2 || !kids.every((k) => k.nodeType === 1 && k.localName === "tspan")) continue;
+      // Plain line tspans only: nothing but x/y, and only text inside.
+      const plain = kids.every((k) => Array.from(k.attributes).every((a) => a.name === "x" || a.name === "y") && k.children.length === 0);
+      if (!plain) continue;
+      const xs = kids.map((k) => parseFloat(k.getAttribute("x")));
+      if (xs.some((x) => isNaN(x) || Math.abs(x - xs[0]) > 0.01)) continue;
+      // Lines must go downwards, at Illustrator's Auto leading (120%).
+      const ys = kids.map((k) => parseFloat(k.getAttribute("y")));
+      const lead = 1.2 * (parseFloat(effective(text, "font-size")) || 16);
+      if (ys.some((y, i) => isNaN(y) || (i && Math.abs(y - ys[i - 1] - lead) > 0.05))) continue;
+      const lines = kids.map((k) => k.textContent.replace(/\n$/, ""));
+      while (text.firstChild) text.removeChild(text.firstChild);
+      text.setAttribute("x", String(Math.min(...xs)));
+      text.setAttribute("y", kids[0].getAttribute("y"));
+      text.appendChild(doc.createTextNode(lines.join(" ")));
+    }
+  }
+
+  // Figma ends a line with "\n" inside its <tspan> when the text has a hard
+  // line break. The next line is positioned on its own, so the character only
+  // risks an extra empty line or a stray glyph in Illustrator.
+  function stripLineBreaks(doc) {
+    for (const sp of Array.from(doc.getElementsByTagName("tspan"))) {
+      if (!sp.hasAttribute("y")) continue;
+      const last = sp.lastChild;
+      if (last && last.nodeType === 3 && /\n$/.test(last.data)) last.data = last.data.replace(/\n+$/, "");
+    }
+  }
+
+  // Figma writes non-ASCII layer names into ids as one character per UTF-8
+  // byte, so "Left · Client Projects" arrives as "Left Â· Client Projects".
+  function fixIdEncoding(doc) {
+    for (const el of Array.from(doc.querySelectorAll("[id]"))) {
+      const id = el.getAttribute("id");
+      if (!/[\u0080-ÿ]/.test(id) || /[^\u0000-ÿ]/.test(id)) continue;
+      try {
+        const fixed = decodeURIComponent(escape(id));
+        if (fixed !== id) el.setAttribute("id", fixed);
+      } catch (e) { /* not UTF-8 bytes: leave it */ }
+    }
+  }
+
+  // Replace each layer the plugin rendered to PNG (layer blur, shadows) with
+  // that image at the same place. The PNG already includes the layer's opacity.
+  function bytesToBase64(bytes) {
+    const u8 = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
+    let s = "";
+    for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000));
+    return btoa(s);
+  }
+
+  function rasterizeEffects(doc, layers) {
+    const applied = new Set();
+    for (const [el, layer] of mapLayers(doc, layers)) {
+      const r = layer.raster;
+      if (!r || !r.png) continue;
+      // Coordinates are absolute unless an ancestor is transformed; skip those.
+      let moved = false;
+      for (let p = el.parentNode; p && p.nodeType === 1; p = p.parentNode) if (p.hasAttribute("transform")) moved = true;
+      if (moved) continue;
+      const img = doc.createElementNS(SVG_NS, "image");
+      img.setAttribute("x", +r.x.toFixed(4));
+      img.setAttribute("y", +r.y.toFixed(4));
+      img.setAttribute("width", +r.w.toFixed(4));
+      img.setAttribute("height", +r.h.toFixed(4));
+      img.setAttribute("preserveAspectRatio", "none");
+      img.setAttributeNS(XLINK_NS, "xlink:href", "data:image/png;base64," + bytesToBase64(r.png));
+      if (el.hasAttribute("id")) img.setAttribute("id", el.getAttribute("id"));
+      const blend = (el.getAttribute("style") || "").match(/mix-blend-mode\s*:\s*[^;]+/);
+      if (blend) img.setAttribute("style", blend[0]);
+      el.parentNode.replaceChild(img, el);
+      applied.add(layer.rasterId);
+    }
+    // The image replaced the layer's children too: drop them from the list so
+    // later id matching stays aligned.
+    return applied.size ? layers.filter((l) => !applied.has(l.rasterOwner)) : layers;
+  }
+
+  // Figma splits a vector with both fill and stroke into <g id><path fill/>
+  // <path stroke/></g>. When the fill path has no area (a line, as in flag
+  // crosses), it draws nothing: drop it and keep one path, like Figma's layer.
+  function dropEmptyFills(doc) {
+    const noArea = (d) => !!d && /^[MLZ0-9.,\s+eE-]*$/.test(d) &&
+      d.split(/(?=M)/).every((sub) => (sub.match(/-?[\d.]+(?:e-?\d+)?/gi) || []).length <= 4);
+    for (const g of Array.from(doc.getElementsByTagName("g")).reverse()) {
+      const kids = Array.from(g.children);
+      if (!g.hasAttribute("id") || kids.length !== 2 || !kids.every((k) => k.localName === "path" && !k.hasAttribute("id"))) continue;
+      const fill = kids.find((k) => !k.hasAttribute("stroke"));
+      const stroke = kids.find((k) => k.hasAttribute("stroke"));
+      if (!fill || !stroke || !noArea(fill.getAttribute("d"))) continue;
+      fill.remove();
+      const attrs = Array.from(g.attributes);
+      if (attrs.some((a) => a.name !== "id" && stroke.hasAttribute(a.name))) continue;
+      for (const a of attrs) stroke.setAttribute(a.name, a.value);
+      g.parentNode.replaceChild(stroke, g);
+    }
+  }
+
+  // Clip paths, gradients and filters nothing points to any more.
+  function dropUnusedDefs(doc) {
+    const kinds = new Set(["filter", "linearGradient", "radialGradient", "clipPath", "pattern", "mask"]);
+    for (let changed = true; changed; ) {
+      changed = false;
+      const text = new XMLSerializer().serializeToString(doc.documentElement);
+      for (const el of Array.from(doc.querySelectorAll("defs > *"))) {
+        const id = el.getAttribute("id");
+        if (!id || !kinds.has(el.localName)) continue;
+        if (!text.includes(`#${id})`) && !text.includes(`"#${id}"`)) { el.remove(); changed = true; }
+      }
+    }
+    for (const defs of Array.from(doc.getElementsByTagName("defs"))) if (!defs.children.length) defs.remove();
+  }
+
+  // Artboard = the Figma frame. Content outside it (bleed) stays in the file.
+  function setArtboard(doc, box) {
+    if (!box) return;
+    const root = doc.documentElement;
+    const r = (v) => String(+v.toFixed(4));
+    root.setAttribute("width", r(box.w));
+    root.setAttribute("height", r(box.h));
+    root.setAttribute("viewBox", `${r(box.x)} ${r(box.y)} ${r(box.w)} ${r(box.h)}`);
+  }
+
+  function fixSvg(svg, fonts, useFontNames, usedFonts, keepNames, layers, artboard) {
     const doc = new DOMParser().parseFromString(svg, "image/svg+xml");
     if (doc.getElementsByTagName("parsererror").length) return svg;
 
+    fixIdEncoding(doc);
     inlinePatternImages(doc);
+    layers = rasterizeEffects(doc, layers || []);
     flattenFrames(doc, layers);
     mergeSplitText(doc);
-    if (!keepNames) stripLayerIds(doc, svg);
+    joinTextLines(doc);
+    stripLineBreaks(doc);
+    dropEmptyFills(doc);
+    dropUnusedDefs(doc);
+    setArtboard(doc, artboard);
+    if (!keepNames) stripLayerIds(doc, new XMLSerializer().serializeToString(doc.documentElement));
 
     // Pass 1: read each text/tspan's *effective* (inherited) font before
     // changing anything, so rewriting a parent can't leak into its children.
@@ -707,7 +855,7 @@
       const fonts = resolveFonts(msg.fonts || []);
       const files = msg.files.map((f) => ({
         name: safeName(f.name, usedNames),
-        text: fixSvg(f.svg, fonts, $("optFonts").checked, usedFonts, $("optNames").checked, f.layers),
+        text: fixSvg(f.svg, fonts, $("optFonts").checked, usedFonts, $("optNames").checked, f.layers, f.artboard),
       }));
 
       // Images stay embedded in the SVG, exactly as Figma exports them.

@@ -81,6 +81,35 @@ async function samplePdfs(fonts) {
 // so the UI can tell which <g> is a real Figma group and which is a frame.
 const FRAME_TYPES = new Set(["FRAME", "COMPONENT", "COMPONENT_SET", "INSTANCE", "SECTION"]);
 
+// Everything a node can paint, NOT cut by ancestor clips. (absoluteRenderBounds
+// is already clipped by the frame we're testing, so it can't reveal overflow.)
+// Geometry, grown by outside/center strokes and by blur/shadow reach, plus the
+// overflow of non-clipping children.
+function paintBox(n) {
+  const bb = n.absoluteBoundingBox;
+  if (!bb) return null;
+  let grow = 0;
+  if ("strokes" in n && n.strokes.length && n.strokeAlign !== "INSIDE" && typeof n.strokeWeight === "number") {
+    grow = n.strokeAlign === "CENTER" ? n.strokeWeight / 2 : n.strokeWeight;
+  }
+  if ("effects" in n) {
+    for (const e of n.effects) {
+      if (e.visible === false || e.type === "BACKGROUND_BLUR") continue;
+      const off = e.offset ? Math.max(Math.abs(e.offset.x), Math.abs(e.offset.y)) : 0;
+      grow = Math.max(grow, (e.radius || 0) * 1.5 + off + Math.max(0, e.spread || 0));
+    }
+  }
+  let box = { x0: bb.x - grow, y0: bb.y - grow, x1: bb.x + bb.width + grow, y1: bb.y + bb.height + grow };
+  if ("children" in n && !n.clipsContent) {
+    for (const c of n.children) {
+      if (!c.visible) continue;
+      const b = paintBox(c);
+      if (b) box = { x0: Math.min(box.x0, b.x0), y0: Math.min(box.y0, b.y0), x1: Math.max(box.x1, b.x1), y1: Math.max(box.y1, b.y1) };
+    }
+  }
+  return box;
+}
+
 // Does this frame's clipping actually hide anything? If every child already
 // fits inside it (and stays clear of rounded corners), the clip can go.
 function clipNeeded(frame) {
@@ -94,8 +123,9 @@ function clipNeeded(frame) {
   const e = 0.01;
   for (const c of frame.children) {
     if (!c.visible) continue;
-    const b = c.absoluteRenderBounds;
-    if (!b) continue;
+    const p = paintBox(c);
+    if (!p) continue;
+    const b = { x: p.x0, y: p.y0, width: p.x1 - p.x0, height: p.y1 - p.y0 };
     if (b.x < box.x - e || b.y < box.y - e || b.x + b.width > box.x + box.width + e || b.y + b.height > box.y + box.height + e) return true;
     if (r > 0) {
       const corners = [[box.x, box.y], [box.x + box.width - r, box.y], [box.x, box.y + box.height - r], [box.x + box.width - r, box.y + box.height - r]];
@@ -107,16 +137,66 @@ function clipNeeded(frame) {
   return false;
 }
 
-function layerList(node, out, isRoot) {
+// Figma writes layer blur and shadows as SVG <filter>s, which Illustrator
+// doesn't render like Figma does (a blurred glow comes in sharp, shifted or
+// not at all). Layers with such effects and no text inside are swapped for a
+// PNG of exactly what Figma draws. Layers with text keep their filter so the
+// text stays editable.
+const RASTER_EFFECTS = new Set(["LAYER_BLUR", "DROP_SHADOW", "INNER_SHADOW"]);
+
+function rasterNeeded(node) {
+  if (!("effects" in node) || node.isMask) return false;
+  if (!node.effects.some((e) => e.visible !== false && RASTER_EFFECTS.has(e.type))) return false;
+  return textNodesIn(node).length === 0;
+}
+
+// ctx: { rasters: [{ node, entry }] }. `owner` is the index of the rasterized
+// ancestor, so the UI can ignore that layer's descendants once it is an image.
+function layerList(node, out, isRoot, ctx, owner) {
   if (!isRoot && !node.visible) return out;
   const entry = { name: node.name, type: node.type };
   if (FRAME_TYPES.has(node.type)) entry.clipNeeded = clipNeeded(node);
+  if (owner != null) entry.rasterOwner = owner;
+  else if (!isRoot && rasterNeeded(node)) {
+    entry.rasterId = ctx.rasters.length;
+    ctx.rasters.push({ node, entry });
+    owner = entry.rasterId;
+  }
   out.push(entry);
   // Boolean operations export as one flattened path; their children emit nothing.
   if ("children" in node && node.type !== "BOOLEAN_OPERATION") {
-    for (const c of node.children) layerList(c, out, false);
+    for (const c of node.children) layerList(c, out, false, ctx, owner);
   }
   return out;
+}
+
+async function addRasters(rasters, origin) {
+  for (const { node, entry } of rasters) {
+    const rb = node.absoluteRenderBounds;
+    if (!rb || !rb.width || !rb.height) continue;
+    const scale = Math.min(2, 4096 / Math.max(rb.width, rb.height));
+    try {
+      // The PNG includes the layer's own opacity and is cut to ancestor clips,
+      // matching absoluteRenderBounds.
+      const png = await node.exportAsync({ format: "PNG", constraint: { type: "SCALE", value: scale } });
+      entry.raster = { png, x: rb.x - origin.x, y: rb.y - origin.y, w: rb.width, h: rb.height };
+    } catch (e) {
+      // Keep Figma's filter if the PNG can't be made.
+    }
+  }
+}
+
+// The SVG covers everything the frame draws, including overflow such as a
+// full-bleed background. In Illustrator the artboard should be the frame itself,
+// with the overflow sitting outside it as bleed.
+function artboardFor(node, origin) {
+  if (!FRAME_TYPES.has(node.type) || node.type === "SECTION") return null;
+  const bb = node.absoluteBoundingBox;
+  if (!bb) return null;
+  const box = { x: bb.x - origin.x, y: bb.y - origin.y, w: bb.width, h: bb.height };
+  const e = 0.01;
+  if (Math.abs(box.x) < e && Math.abs(box.y) < e && Math.abs(bb.width - origin.width) < e && Math.abs(bb.height - origin.height) < e) return null;
+  return box;
 }
 
 figma.on("selectionchange", selectionInfo);
@@ -142,7 +222,15 @@ figma.ui.onmessage = async (msg) => {
           svgSimplifyStroke: true,
         });
         collectFonts(node, fonts);
-        files.push({ name: node.name, svg, layers: layerList(node, [], true) });
+        // The SVG's origin is the top-left of everything the layer draws.
+        const origin = node.absoluteRenderBounds || node.absoluteBoundingBox;
+        const ctx = { rasters: [] };
+        const layers = layerList(node, [], true, ctx);
+        if (origin && ctx.rasters.length) {
+          figma.ui.postMessage({ type: "progress", message: `Rendering effects in ${node.name}…` });
+          await addRasters(ctx.rasters, origin);
+        }
+        files.push({ name: node.name, svg, layers, artboard: origin ? artboardFor(node, origin) : null });
       } catch (err) {
         figma.ui.postMessage({ type: "error", message: `${node.name}: ${err.message || "export failed"}` });
         return;
