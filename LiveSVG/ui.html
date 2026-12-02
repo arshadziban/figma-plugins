@@ -317,9 +317,120 @@
     else el.removeAttribute("style");
   }
 
-  function fixSvg(svg, fonts, useFontNames, usedFonts) {
+  // Pair every id'd SVG element with its Figma layer. Both are in document
+  // order; ids are the layer names, sanitized (non-ASCII mangled), cut to ~40
+  // chars and de-duplicated with "_2", "_3"…, so compare loosely and walk forward.
+  const loose = (s) => String(s).toLowerCase().replace(/[^a-z0-9]/g, "");
+
+  function idMatches(id, name) {
+    const n = loose(name);
+    for (const c of new Set([loose(id), loose(id.replace(/_\d+$/, ""))])) {
+      if (c ? n.startsWith(c) : n === "") return true;
+    }
+    return false;
+  }
+
+  function mapLayers(doc, layers) {
+    const map = new Map();
+    if (!layers || !layers.length) return map;
+    let i = 0;
+    for (const el of Array.from(doc.querySelectorAll("[id]"))) {
+      if (el.closest("defs")) continue;
+      const id = el.getAttribute("id");
+      for (let j = i; j < layers.length; j++) {
+        if (idMatches(id, layers[j].name)) { map.set(el, layers[j]); i = j + 1; break; }
+      }
+    }
+    return map;
+  }
+
+  // Unwrap the <g> of every Figma frame/component/instance so only real Figma
+  // groups come into Illustrator as groups. A frame is kept as a group only if
+  // removing it would change the artwork (needed clipping, opacity, effects…).
+  function flattenFrames(doc, layers) {
+    const map = mapLayers(doc, layers);
+    const groups = Array.from(doc.getElementsByTagName("g")).reverse(); // innermost first
+    for (const g of groups) {
+      const layer = map.get(g);
+      if (!layer || !FRAME_TYPES.has(layer.type)) continue;
+      if (g.hasAttribute("clip-path") && !layer.clipNeeded) g.removeAttribute("clip-path");
+      const visual = Array.from(g.attributes).some((a) => a.name !== "id" && !a.name.startsWith("data-figma-"));
+      if (visual) continue;
+      while (g.firstChild) g.parentNode.insertBefore(g.firstChild, g);
+      g.remove();
+    }
+  }
+  const FRAME_TYPES = new Set(["FRAME", "COMPONENT", "COMPONENT_SET", "INSTANCE", "SECTION"]);
+
+  // Figma splits a text layer with mixed styles (fill, size, weight…) into
+  // one <text> per style run, wrapped in <g id="Layer name">. Illustrator opens
+  // that as a group of separate text objects. Every real Figma layer carries an
+  // id (we always export with ids), so a <g> whose children are all id-less
+  // <text> elements is that wrapper: merge the runs into one <text> with styled
+  // <tspan>s and drop the <g>, so Figma groups stay groups and nothing else does.
+  const SHARED_TEXT_ATTRS = ["xml:space", "style"];
+
+  function mergeSplitText(doc) {
+    const groups = Array.from(doc.getElementsByTagName("g")).reverse(); // innermost first
+    for (const g of groups) {
+      if (!g.hasAttribute("id")) continue;
+      const kids = Array.from(g.children);
+      if (!kids.length || !kids.every((k) => k.localName === "text" && !k.hasAttribute("id"))) continue;
+
+      const text = doc.createElementNS(kids[0].namespaceURI, "text");
+      // Attributes identical on every run go on the <text>; the rest per tspan.
+      const common = Array.from(kids[0].attributes).filter((a) =>
+        SHARED_TEXT_ATTRS.includes(a.name) || kids.every((k) => k.getAttribute(a.name) === a.value));
+      for (const a of common) text.setAttribute(a.name, a.value);
+      const commonNames = new Set(common.map((a) => a.name));
+
+      const spans = [];
+      for (const k of kids) {
+        const own = Array.from(k.attributes).filter((a) => !commonNames.has(a.name));
+        for (const node of Array.from(k.childNodes)) {
+          if (node.nodeType !== 1 || node.localName !== "tspan") continue;
+          for (const a of own) if (!node.hasAttribute(a.name)) node.setAttribute(a.name, a.value);
+          spans.push(node);
+        }
+      }
+      // Reading order: by baseline, then left to right.
+      const num = (el, n) => parseFloat(el.getAttribute(n)) || 0;
+      spans.sort((a, b) => (Math.abs(num(a, "y") - num(b, "y")) > 0.5 ? num(a, "y") - num(b, "y") : num(a, "x") - num(b, "x")));
+      for (const sp of spans) text.appendChild(sp);
+
+      // Move the wrapper's attributes (id, opacity, filter, …) onto the text,
+      // unless one would clash; then keep the <g> around the single <text>.
+      const gAttrs = Array.from(g.attributes);
+      const clash = gAttrs.some((a) => a.name !== "id" && text.hasAttribute(a.name));
+      if (clash) {
+        kids.forEach((k) => k.remove());
+        g.appendChild(text);
+      } else {
+        for (const a of gAttrs) text.setAttribute(a.name, a.value);
+        g.parentNode.replaceChild(text, g);
+      }
+    }
+  }
+
+  // Without "keep names", drop layer-name ids but keep ones the SVG references
+  // (clip paths, gradients, filters, masks…).
+  function stripLayerIds(doc, svgText) {
+    const used = new Set();
+    const re = /url\(\s*['"]?#([^)'"]+)['"]?\s*\)|href\s*=\s*"#([^"]+)"/g;
+    let m;
+    while ((m = re.exec(svgText))) used.add(m[1] || m[2]);
+    for (const el of Array.from(doc.querySelectorAll("[id]"))) {
+      if (!used.has(el.getAttribute("id"))) el.removeAttribute("id");
+    }
+  }
+
+  function fixSvg(svg, fonts, useFontNames, usedFonts, keepNames, layers) {
     const doc = new DOMParser().parseFromString(svg, "image/svg+xml");
     if (doc.getElementsByTagName("parsererror").length) return svg;
+
+    flattenFrames(doc, layers);
+    mergeSplitText(doc);
+    if (!keepNames) stripLayerIds(doc, svg);
 
     // Pass 1: read each text/tspan's *effective* (inherited) font before
     // changing anything, so rewriting a parent can't leak into its children.
@@ -448,7 +559,7 @@
       const fonts = resolveFonts(msg.fonts || []);
       const files = msg.files.map((f) => ({
         name: safeName(f.name, usedNames),
-        text: fixSvg(f.svg, fonts, $("optFonts").checked, usedFonts),
+        text: fixSvg(f.svg, fonts, $("optFonts").checked, usedFonts, $("optNames").checked, f.layers),
       }));
       if (files.length === 1) {
         download(new Blob([files[0].text], { type: "image/svg+xml" }), files[0].name);

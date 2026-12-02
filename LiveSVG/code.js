@@ -76,6 +76,49 @@ async function samplePdfs(fonts) {
   return out;
 }
 
+// Figma exports frames and groups alike as <g>, so Illustrator turns every
+// frame into a group. List each exported layer in document order with its type
+// so the UI can tell which <g> is a real Figma group and which is a frame.
+const FRAME_TYPES = new Set(["FRAME", "COMPONENT", "COMPONENT_SET", "INSTANCE", "SECTION"]);
+
+// Does this frame's clipping actually hide anything? If every child already
+// fits inside it (and stays clear of rounded corners), the clip can go.
+function clipNeeded(frame) {
+  if (!frame.clipsContent) return false;
+  const box = frame.absoluteBoundingBox;
+  if (!box || !("children" in frame)) return false;
+  const radii = typeof frame.cornerRadius === "number"
+    ? [frame.cornerRadius]
+    : [frame.topLeftRadius, frame.topRightRadius, frame.bottomLeftRadius, frame.bottomRightRadius];
+  const r = Math.max(0, ...radii.map((v) => v || 0));
+  const e = 0.01;
+  for (const c of frame.children) {
+    if (!c.visible) continue;
+    const b = c.absoluteRenderBounds;
+    if (!b) continue;
+    if (b.x < box.x - e || b.y < box.y - e || b.x + b.width > box.x + box.width + e || b.y + b.height > box.y + box.height + e) return true;
+    if (r > 0) {
+      const corners = [[box.x, box.y], [box.x + box.width - r, box.y], [box.x, box.y + box.height - r], [box.x + box.width - r, box.y + box.height - r]];
+      for (const [cx, cy] of corners) {
+        if (b.x < cx + r && b.x + b.width > cx && b.y < cy + r && b.y + b.height > cy) return true;
+      }
+    }
+  }
+  return false;
+}
+
+function layerList(node, out, isRoot) {
+  if (!isRoot && !node.visible) return out;
+  const entry = { name: node.name, type: node.type };
+  if (FRAME_TYPES.has(node.type)) entry.clipNeeded = clipNeeded(node);
+  out.push(entry);
+  // Boolean operations export as one flattened path; their children emit nothing.
+  if ("children" in node && node.type !== "BOOLEAN_OPERATION") {
+    for (const c of node.children) layerList(c, out, false);
+  }
+  return out;
+}
+
 figma.on("selectionchange", selectionInfo);
 selectionInfo();
 
@@ -92,11 +135,14 @@ figma.ui.onmessage = async (msg) => {
         const svg = await node.exportAsync({
           format: "SVG_STRING",
           svgOutlineText: false, // the whole point: keep <text> elements
-          svgIdAttribute: !!msg.keepNames, // layer names -> ids -> Illustrator layer names
+          // Always on: ids let the UI tell Figma's own layers apart from the
+          // wrapper <g> it adds when one text layer is split into style runs.
+          // The UI strips layer ids again when "keep names" is off.
+          svgIdAttribute: true,
           svgSimplifyStroke: true,
         });
         collectFonts(node, fonts);
-        files.push({ name: node.name, svg });
+        files.push({ name: node.name, svg, layers: layerList(node, [], true) });
       } catch (err) {
         figma.ui.postMessage({ type: "error", message: `${node.name}: ${err.message || "export failed"}` });
         return;

@@ -6,6 +6,8 @@ LiveSVG is a Figma plugin that exports selected layers as SVG with **editable te
 
 - Exports text as live `<text>` elements instead of outlines.
 - Uses the same fonts as Figma. LiveSVG exports a small PDF of one text layer per font to read the exact PostScript name Figma embedded. Illustrator's SVG import only reads the **first** `font-family` entry and needs an exact match, so LiveSVG writes the name Illustrator matches reliably first: the full name (`'Urbanist Regular'`) for fonts with standard `Family-Style` PostScript names, or the PostScript name itself for fonts like `ArialMT` or `TimesNewRomanPSMT`. This was tested in Illustrator 2027, and it still works when a static and a variable copy of the same family are installed (that case used to turn Regular into Italic). The panel marks each font as **exact** or **guessed**.
+- Matches Figma's layer structure. Figma exports frames, components and instances as groups too. LiveSVG removes those, so only real Figma groups become groups in Illustrator. A frame stays a group only if removing it would change the artwork: clipping that actually hides something, or frame opacity, blend mode or effects.
+- Keeps each Figma text layer as one text object. Figma splits text with mixed styles (color, size, weight) into several `<text>` elements inside an extra group. LiveSVG merges them back, so Illustrator shows a group only where Figma has one.
 - Converts `em` letter-spacing to absolute units, because Illustrator ignores `em`.
 - Optionally keeps Figma layer names as object names in Illustrator.
 - Exports one `.svg`, or a ZIP when several layers are selected.
