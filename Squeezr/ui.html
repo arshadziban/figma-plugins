@@ -751,6 +751,22 @@
     const raw         = parseFloat(document.getElementById("targetSizeInput").value) || 500;
     const targetBytes = Math.round(raw * (selectedUnit === "MB" ? 1048576 : 1024));
 
+    // Already under the target size → keep the original export untouched.
+    if (origBytes <= targetBytes) {
+      const blob = new Blob([uint8], { type: "image/png" });
+      batchResults.push({
+        name, origBytes, compBytes: origBytes, blob,
+        blobUrl: URL.createObjectURL(blob),
+        filename: `${sanitize(name)}.png`,
+        width: msg.width, height: msg.height, quality: 1, saved: 0, label: "PNG",
+        kept: true,
+        thumbnail: thumbById.get(nodeId),
+      });
+      if (pendingExports.length > 0) processNextExport();
+      else showResults();
+      return;
+    }
+
     if (totalToExport > 1) {
       showStatus("loading", `Compressing ${current} of ${totalToExport}: ${name}…`);
     } else {
@@ -819,7 +835,9 @@
         <div class="result-thumb">${thumbHtml(res.thumbnail)}</div>
         <div class="result-info">
           <div class="result-name">${esc(res.name)}</div>
-          <div class="result-sizes">${fmtBytes(res.origBytes)} Before<span class="arrow">&rarr;</span><span class="after">${fmtBytes(res.compBytes)}</span> After</div>
+          <div class="result-sizes">${res.kept
+            ? `${fmtBytes(res.origBytes)} <span class="after">Already under target — original kept</span>`
+            : `${fmtBytes(res.origBytes)} Before<span class="arrow">&rarr;</span><span class="after">${fmtBytes(res.compBytes)}</span> After`}</div>
         </div>
         <div class="result-badge">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><polyline points="19 12 12 19 5 12"/></svg>
