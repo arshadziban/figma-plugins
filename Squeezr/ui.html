@@ -781,7 +781,12 @@
       showStatus("loading", `Finding optimal ${label} quality…`);
     }
 
-    const r = await qualityBinarySearch(canvas, mime, targetBytes);
+    // Already under the target → no compression needed: just convert to the
+    // chosen format at full quality, keeping the image at its actual size.
+    const underTarget = origBytes <= targetBytes;
+    const r = underTarget
+      ? { blob: await toBlob(canvas, mime, 1.0), quality: 1.0 }
+      : await qualityBinarySearch(canvas, mime, targetBytes);
 
     // Some browsers (e.g. Safari) can't encode WebP and silently fall back to PNG.
     if (r.blob.type !== mime) {
@@ -798,6 +803,7 @@
     batchResults.push({
       name, origBytes, compBytes, blob: r.blob, blobUrl, filename,
       width: W, height: H, quality: r.quality, unreachable: r.unreachable, saved, label,
+      kept: underTarget,
       thumbnail: thumbById.get(nodeId),
     });
 
@@ -826,7 +832,9 @@
         <div class="result-thumb">${thumbHtml(res.thumbnail)}</div>
         <div class="result-info">
           <div class="result-name">${esc(res.name)}</div>
-          <div class="result-sizes">${fmtBytes(res.origBytes)} Before<span class="arrow">&rarr;</span><span class="after">${fmtBytes(res.compBytes)}</span> After</div>
+          <div class="result-sizes">${res.kept
+            ? `${fmtBytes(res.compBytes)} <span class="after">Under target — saved as ${res.label} at full quality</span>`
+            : `${fmtBytes(res.origBytes)} Before<span class="arrow">&rarr;</span><span class="after">${fmtBytes(res.compBytes)}</span> After`}</div>
         </div>
         <div class="result-badge">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><polyline points="19 12 12 19 5 12"/></svg>
