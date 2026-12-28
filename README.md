@@ -7,6 +7,7 @@ A collection of Figma plugins built for design workflow.
 | Plugin | Description |
 |--------|-------------|
 | **CardGlow** | Turns frames into glossy gradient cards (layered gradients, glows, sparkle, glass pills) from one colour, with 24 styles and sample content (React + TypeScript) |
+| **DocSync** | Exports selected frames to one editable Word document (`.docx`) that also opens in Google Docs, with real paragraphs, headings, lists and tables (TypeScript + docx) |
 | **Gradify** | Adds a soft blurred-blob gradient behind selected frames from one colour you pick, with 128 styles, moods, adjustments and ◀ ▶ browsing (React + TypeScript) |
 | **LiveSVG** | Exports selected layers as SVG with live, editable text (not outlines) that Illustrator opens with the right fonts, so you can save as `.ai` |
 | **PDFMerge** | Merges selected frames into one multi-page PDF, with reorderable pages and a custom file name (TypeScript + pdf-lib) |
@@ -38,4 +39,4 @@ A collection of Figma plugins built for design workflow.
 2. Select the `manifest.json` inside any plugin folder
 3. Run the plugin from the Plugins menu
 
-CardGlow, Gradify, PDFMerge and SlideSync must be built first (`npm install && npm run build` inside the plugin folder); see [CardGlow/README.md](CardGlow/README.md), [Gradify/README.md](Gradify/README.md) and [SlideSync/README.md](SlideSync/README.md).
+CardGlow, DocSync, Gradify, PDFMerge and SlideSync must be built first (`npm install && npm run build` inside the plugin folder); see [CardGlow/README.md](CardGlow/README.md), [DocSync/README.md](DocSync/README.md), [Gradify/README.md](Gradify/README.md) and [SlideSync/README.md](SlideSync/README.md).
