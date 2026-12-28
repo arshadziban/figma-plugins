@@ -8,25 +8,25 @@
     *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 
     :root {
-      --bg:           #0e1210;
-      --surface:      #161b19;
-      --surface2:     #1c2220;
-      --surface3:     #232a27;
-      --border:       #2a322e;
-      --border-light: #384039;
-      --accent:       #34d399;
-      --accent-dark:  #22b57f;
-      --accent2:      #6ee7b7;
-      --accent-glow:  rgba(52,211,153,0.18);
-      --accent-light: rgba(52,211,153,0.12);
-      --text:         #eef2f0;
-      --text-sub:     #9fada6;
-      --text-muted:   #66756e;
-      --error:        #f87171;
-      --error-bg:     rgba(248,113,113,0.1);
-      --radius:       12px;
-      --radius-sm:    8px;
-      --radius-xs:    6px;
+      color-scheme: dark;
+      --bg:            #0e1210;
+      --surface:       #161b19;
+      --surface2:      #1c2220;
+      --surface3:      #232a27;
+      --border:        #2a322e;
+      --border-light:  #384039;
+      --accent:        #34d399;
+      --accent2:       #6ee7b7;
+      --accent-light:  rgba(52,211,153,0.12);
+      --accent-border: rgba(52,211,153,0.2);
+      --on-accent:     #05261b;
+      --text:          #eef2f0;
+      --text-sub:      #9fada6;
+      --text-muted:    #8a9991;
+      --error:         #f87171;
+      --error-bg:      rgba(248,113,113,0.1);
+      --radius:        12px;
+      --radius-sm:     8px;
     }
 
     body {
@@ -39,45 +39,28 @@
       -webkit-font-smoothing: antialiased;
     }
 
+    button, input { font-family: inherit; }
+    button { cursor: pointer; }
+    button:disabled { cursor: not-allowed; }
+    button:focus-visible, input:focus-visible {
+      outline: 2px solid var(--accent2);
+      outline-offset: 2px;
+    }
+
     /* ── Header ─────────────────────────────────────────────── */
-    .header {
-      display: flex;
-      align-items: flex-start;
-      gap: 11px;
-      margin-bottom: 18px;
-    }
-    .logo {
-      width: 38px; height: 38px;
-      background: linear-gradient(135deg, #34d399 0%, #10b981 100%);
-      border-radius: 10px;
-      display: flex; align-items: center; justify-content: center;
-      flex-shrink: 0;
-      box-shadow: 0 2px 10px rgba(52,211,153,0.3);
-    }
-    .logo svg { width: 19px; height: 19px; }
-    .header-text { flex: 1; min-width: 0; }
+    .header { margin-bottom: 16px; }
     .header-title {
       font-size: 15px; font-weight: 700;
       color: var(--text); letter-spacing: -0.01em;
     }
-    .header-sub {
-      font-size: 11px; color: var(--text-muted); margin-top: 3px; line-height: 1.4;
-    }
+    .header-sub { font-size: 11px; color: var(--text-muted); line-height: 1.4; }
+
     /* ── Section ────────────────────────────────────────────── */
     .section { margin-bottom: 16px; }
-    .section-head {
-      display: flex; align-items: center; gap: 8px;
-      margin-bottom: 9px;
+    .section-title {
+      font-size: 13px; font-weight: 700; color: var(--text);
+      margin-bottom: 8px;
     }
-    .step-badge {
-      width: 18px; height: 18px; border-radius: 50%;
-      background: var(--accent-light); color: var(--accent2);
-      border: 1px solid rgba(52,211,153,0.3);
-      font-size: 10px; font-weight: 700;
-      display: flex; align-items: center; justify-content: center;
-      flex-shrink: 0;
-    }
-    .section-title { font-size: 12.5px; font-weight: 700; color: var(--text); }
 
     /* ── Cards ──────────────────────────────────────────────── */
     .card {
@@ -88,208 +71,141 @@
     }
     .divider { height: 1px; background: var(--border); margin: 12px 0; }
 
+    /* ── Small secondary button ─────────────────────────────── */
+    .btn-small {
+      flex-shrink: 0;
+      min-height: 28px; padding: 4px 12px;
+      border: 1px solid var(--border-light); border-radius: var(--radius-sm);
+      background: var(--surface2); color: var(--text);
+      font-size: 11px; font-weight: 600; white-space: nowrap;
+      transition: border-color 0.12s, background 0.12s;
+    }
+    .btn-small:hover { border-color: var(--accent); background: var(--surface3); }
+
     /* ── Empty state ────────────────────────────────────────── */
     .empty-state {
-      text-align: center; padding: 20px 10px; color: var(--text-muted);
+      text-align: center; padding: 16px 8px; color: var(--text-muted);
     }
-    .empty-icon {
-      width: 40px; height: 40px;
-      background: var(--surface2);
-      border: 1px solid var(--border);
-      border-radius: 10px;
-      display: flex; align-items: center; justify-content: center;
-      margin: 0 auto 10px;
-    }
-    .empty-icon svg { width: 18px; height: 18px; opacity: 0.5; }
     .empty-state p { font-size: 11px; line-height: 1.6; }
     .empty-state strong { color: var(--text-sub); font-weight: 600; }
 
     /* ── Node list ──────────────────────────────────────────── */
     .node-list-header {
       display: flex; justify-content: space-between; align-items: center;
-      margin-bottom: 9px;
+      margin-bottom: 8px;
     }
-    .node-count { font-size: 11.5px; font-weight: 700; color: var(--text); }
-    .link-btn {
-      font-size: 11px; font-weight: 600; color: var(--text-sub);
-      background: none; border: none; cursor: pointer; padding: 2px 0;
-      text-decoration: underline; text-underline-offset: 2px;
-    }
-    .link-btn:hover { color: var(--text); }
+    .node-count { font-size: 12px; font-weight: 700; color: var(--text); }
 
-    .node-list { display: flex; flex-direction: column; gap: 6px; }
+    .node-list {
+      display: flex; flex-direction: column; gap: 8px;
+      max-height: 220px; overflow-y: auto;
+    }
     .node-item {
-      display: flex; align-items: center; gap: 10px;
-      padding: 8px;
+      display: flex; align-items: center; gap: 12px;
+      flex-shrink: 0;
+      width: 100%; padding: 8px;
+      border: 1px solid var(--border);
       border-radius: var(--radius-sm);
-      border: 1px solid transparent;
-      cursor: pointer;
+      background: var(--surface); color: var(--text);
+      line-height: inherit; text-align: left;
       transition: border-color 0.12s, background 0.12s;
     }
-    .node-item:hover { background: var(--surface2); }
-    .node-item.selected { background: var(--surface2); }
+    .node-item:hover { background: var(--surface2); border-color: var(--border-light); }
+    .node-item.selected { background: var(--accent-light); border-color: var(--accent); }
+    /* Keep the outline inside the scrolling list so it is not clipped */
+    .node-item:focus-visible { outline-offset: -2px; }
 
-    .checkbox {
-      width: 17px; height: 17px; flex-shrink: 0;
-      border-radius: 5px; border: 1.5px solid var(--border-light);
-      display: flex; align-items: center; justify-content: center;
-      transition: all 0.12s;
-    }
-    .checkbox svg { width: 9px; height: 9px; display: none; }
-    .node-item.selected .checkbox {
-      background: var(--accent); border-color: var(--accent);
-    }
-    .node-item.selected .checkbox svg { display: block; }
-
-    .node-thumb {
+    .node-thumb, .result-thumb {
+      display: block;
       width: 36px; height: 36px; flex-shrink: 0;
       background:
         repeating-conic-gradient(#20261f 0% 25%, #1a1f1c 0% 50%)
         0 0 / 8px 8px;
       border: 1px solid var(--border);
-      border-radius: var(--radius-xs);
+      border-radius: var(--radius-sm);
       overflow: hidden;
-      display: flex; align-items: center; justify-content: center;
     }
-    .node-thumb img { width: 100%; height: 100%; object-fit: cover; }
-    .node-thumb svg { width: 14px; height: 14px; color: var(--text-muted); }
+    .node-thumb img, .result-thumb img {
+      display: block; width: 100%; height: 100%; object-fit: cover;
+    }
 
-    .node-info { flex: 1; min-width: 0; }
+    .node-info { display: block; flex: 1; min-width: 0; }
     .node-name {
+      display: block;
       font-weight: 600; font-size: 12px;
       white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
       color: var(--text);
     }
-    .node-meta { font-size: 10.5px; color: var(--text-muted); margin-top: 1px; }
-    .node-dims { font-size: 10.5px; color: var(--text-muted); flex-shrink: 0; }
+    .node-meta { display: block; font-size: 11px; color: var(--text-muted); }
+    .node-state { font-size: 11px; font-weight: 600; color: var(--text-sub); flex-shrink: 0; }
+    .node-item.selected .node-state { color: var(--accent2); }
 
-    /* ── Format cards ───────────────────────────────────────── */
+    /* ── Option buttons (format, unit, presets) ─────────────── */
     .field-label {
-      font-size: 10.5px; font-weight: 600; color: var(--text-sub);
-      margin-bottom: 7px;
+      display: block;
+      font-size: 11px; font-weight: 600; color: var(--text-sub);
+      margin-bottom: 8px;
     }
-    .format-grid { display: flex; gap: 8px; }
-    .format-card {
-      flex: 1; padding: 10px 8px;
-      border: 1.5px solid var(--border);
+    .format-grid, .size-row, .unit-group { display: flex; gap: 8px; }
+    .format-card, .unit-btn, .preset-btn {
+      flex: 1;
+      border: 1px solid var(--border);
       border-radius: var(--radius-sm);
       background: var(--surface2); color: var(--text-sub);
-      cursor: pointer; text-align: center;
-      transition: all 0.12s;
-      display: flex; flex-direction: column; align-items: center; gap: 6px;
+      font-weight: 600; text-align: center;
+      transition: border-color 0.12s, background 0.12s, color 0.12s;
     }
-    .format-card svg { width: 16px; height: 16px; }
-    .format-card span { font-size: 11.5px; font-weight: 700; }
-    .format-card:hover { border-color: var(--border-light); }
-    .format-card.active {
+    .format-card, .unit-btn { height: 36px; padding: 0 8px; font-size: 12px; }
+    .format-card:hover, .unit-btn:hover, .preset-btn:hover { border-color: var(--border-light); }
+    .format-card.active, .unit-btn.active, .preset-btn.active {
       border-color: var(--accent);
       background: var(--accent-light);
       color: var(--accent2);
     }
 
     /* ── Target size ────────────────────────────────────────── */
-    .size-row { display: flex; gap: 8px; }
-    .size-input-wrap { flex: 1.4; }
     .size-input {
-      width: 100%; padding: 9px 12px;
+      flex: 1; min-width: 0; height: 36px; padding: 0 12px;
       background: var(--surface2);
       border: 1px solid var(--border);
       border-radius: var(--radius-sm);
       color: var(--text);
-      font-size: 14px; font-weight: 700; outline: none;
-      transition: border-color 0.12s, box-shadow 0.12s;
+      font-size: 13px; font-weight: 700;
       appearance: none; -moz-appearance: textfield;
     }
     .size-input::-webkit-inner-spin-button,
     .size-input::-webkit-outer-spin-button { -webkit-appearance: none; }
-    .size-input:focus {
-      border-color: var(--accent);
-      box-shadow: 0 0 0 3px var(--accent-glow);
-    }
+    .unit-group { flex: 1; }
 
-    .unit-select-wrap { flex: 1; position: relative; }
-    .unit-select {
-      width: 100%; height: 100%; padding: 9px 26px 9px 12px;
-      border: 1px solid var(--border);
-      border-radius: var(--radius-sm);
-      background: var(--surface2); color: var(--text);
-      font-size: 12.5px; font-weight: 700; cursor: pointer;
-      appearance: none; -webkit-appearance: none;
-      outline: none;
-    }
-    .unit-select:focus { border-color: var(--accent); }
-    .unit-select-wrap::after {
-      content: "";
-      position: absolute; right: 10px; top: 50%;
-      width: 7px; height: 7px;
-      border-right: 1.5px solid var(--text-muted);
-      border-bottom: 1.5px solid var(--text-muted);
-      transform: translateY(-70%) rotate(45deg);
-      pointer-events: none;
-    }
-
-    .presets { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 10px; }
-    .preset-btn {
-      flex: 1; min-width: 56px;
-      padding: 6px 4px;
-      border: 1px solid var(--border); border-radius: var(--radius-xs);
-      background: var(--surface2); color: var(--text-sub);
-      font-size: 10.5px; font-weight: 600; cursor: pointer;
-      transition: all 0.12s; text-align: center;
-    }
-    .preset-btn:hover { border-color: var(--border-light); }
-    .preset-btn.active {
-      border-color: var(--accent);
-      background: var(--accent);
-      color: #06281c;
-    }
+    .presets { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
+    .preset-btn { min-width: 56px; height: 28px; padding: 0 4px; font-size: 11px; }
 
     /* ── Status ─────────────────────────────────────────────── */
     .status {
-      display: none; padding: 9px 11px;
+      display: none; padding: 8px 12px;
+      border: 1px solid var(--accent-border);
       border-radius: var(--radius-sm);
+      background: var(--accent-light); color: var(--accent2);
       font-size: 11px; font-weight: 500;
-      margin-bottom: 10px;
-      align-items: center; gap: 8px;
+      margin-bottom: 8px;
     }
     .status.visible { display: flex; }
-    .status.loading { background: var(--accent-light); color: var(--accent2); border: 1px solid rgba(52,211,153,0.2); }
-    .status.error   { background: var(--error-bg);   color: var(--error);   border: 1px solid rgba(248,113,113,0.2); }
-    .status.success { background: var(--accent-light); color: var(--accent2); border: 1px solid rgba(52,211,153,0.2); }
-
-    .spinner {
-      width: 13px; height: 13px; flex-shrink: 0;
-      border: 2px solid rgba(110,231,183,0.25);
-      border-top-color: var(--accent2);
-      border-radius: 50%;
-      animation: spin 0.65s linear infinite;
-    }
-    @keyframes spin { to { transform: rotate(360deg); } }
+    .status.error { background: var(--error-bg); color: var(--error); border-color: rgba(248,113,113,0.2); }
+    #statusText { min-width: 0; overflow-wrap: anywhere; }
 
     /* ── Note + primary button ──────────────────────────────── */
-    .export-note {
-      font-size: 10.5px; color: var(--text-muted);
-      margin-bottom: 10px; line-height: 1.5;
-    }
+    .export-note { font-size: 11px; color: var(--text-muted); margin-bottom: 8px; }
     .btn-primary {
-      width: 100%; padding: 12px;
-      border: none; border-radius: var(--radius-sm);
-      background: linear-gradient(135deg, var(--accent) 0%, #10b981 100%);
-      color: #05261b;
-      font-size: 12.5px; font-weight: 700; cursor: pointer;
-      display: flex; align-items: center; justify-content: center; gap: 7px;
-      transition: opacity 0.12s, box-shadow 0.12s;
-      box-shadow: 0 2px 12px rgba(52,211,153,0.3);
+      width: 100%; min-height: 40px; padding: 8px 12px;
+      border: 1px solid var(--accent); border-radius: var(--radius-sm);
+      background: var(--accent); color: var(--on-accent);
+      font-size: 13px; font-weight: 700;
+      transition: border-color 0.12s, background 0.12s;
     }
-    .btn-primary:hover:not(:disabled) {
-      opacity: 0.92;
-      box-shadow: 0 4px 18px rgba(52,211,153,0.4);
-    }
+    .btn-primary:hover { background: var(--accent2); border-color: var(--accent2); }
     .btn-primary:disabled {
-      opacity: 0.35; cursor: not-allowed;
-      box-shadow: none;
+      background: var(--surface3); border-color: var(--border-light); color: var(--text-sub);
     }
-    .btn-primary svg { width: 14px; height: 14px; }
 
     /* ── Results ────────────────────────────────────────────── */
     .output-section { display: none; }
@@ -297,122 +213,51 @@
 
     .results-header {
       display: flex; align-items: center; justify-content: space-between;
-      margin-bottom: 9px;
+      margin-bottom: 8px;
     }
-    .results-actions { display: flex; align-items: center; gap: 10px; }
-    .clear-btn {
-      display: flex; align-items: center; gap: 5px;
-      font-size: 11px; font-weight: 600; color: var(--text-muted);
-      background: none; border: none; cursor: pointer; padding: 2px;
-      transition: color 0.12s;
-    }
-    .clear-btn:hover { color: var(--error); }
-    .clear-btn svg { width: 12px; height: 12px; }
+    .results-header .section-title { margin-bottom: 0; }
 
     .result-item {
-      display: flex; align-items: center; gap: 10px;
-      padding: 9px 8px;
-      border-radius: var(--radius-sm);
-      margin-bottom: 3px;
+      display: flex; align-items: center; gap: 12px;
+      padding: 8px 0;
+      border-bottom: 1px solid var(--border);
     }
-    .result-item:hover { background: var(--surface2); }
-    .result-thumb {
-      width: 36px; height: 36px; flex-shrink: 0;
-      background:
-        repeating-conic-gradient(#20261f 0% 25%, #1a1f1c 0% 50%)
-        0 0 / 8px 8px;
-      border: 1px solid var(--border);
-      border-radius: var(--radius-xs);
-      overflow: hidden;
-    }
-    .result-thumb img { width: 100%; height: 100%; object-fit: cover; }
     .result-info { flex: 1; min-width: 0; }
     .result-name {
       font-weight: 600; font-size: 12px; color: var(--text);
       white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
     }
-    .result-sizes { font-size: 10.5px; color: var(--text-muted); margin-top: 2px; }
-    .result-sizes .arrow { color: var(--text-muted); margin: 0 3px; }
+    .result-sizes { font-size: 11px; color: var(--text-muted); }
     .result-sizes .after { color: var(--text-sub); font-weight: 600; }
-    .result-badge {
-      font-size: 10px; font-weight: 700; color: var(--accent2);
-      background: var(--accent-light);
-      border: 1px solid rgba(52,211,153,0.2);
-      padding: 3px 7px; border-radius: 20px;
-      flex-shrink: 0;
-      display: flex; align-items: center; gap: 2px;
-    }
-    .btn-dl-sm {
-      width: 28px; height: 28px; flex-shrink: 0;
-      border: 1px solid var(--border); border-radius: var(--radius-xs);
-      background: var(--surface2); color: var(--text-sub);
-      cursor: pointer; display: flex; align-items: center; justify-content: center;
-      transition: border-color 0.12s, color 0.12s, background 0.12s;
-    }
-    .btn-dl-sm svg { width: 13px; height: 13px; }
-    .btn-dl-sm:hover {
-      border-color: var(--accent);
-      color: var(--accent2);
-      background: var(--accent-light);
-    }
+    .result-saved { font-size: 11px; font-weight: 600; color: var(--accent2); }
 
     .btn-download-all {
-      width: 100%; margin-top: 10px;
-      padding: 11px 12px;
-      border: 1px solid var(--border); border-radius: var(--radius-sm);
-      background: var(--surface2);
-      color: var(--text);
-      cursor: pointer;
-      display: flex; align-items: center; gap: 10px;
+      width: 100%; margin-top: 12px; padding: 8px 12px;
+      border: 1px solid var(--border-light); border-radius: var(--radius-sm);
+      background: var(--surface2); color: var(--text);
+      line-height: inherit; text-align: center;
       transition: border-color 0.12s, background 0.12s;
     }
-    .btn-download-all:hover { border-color: var(--border-light); background: var(--surface3); }
-    .dl-all-icon {
-      width: 30px; height: 30px; flex-shrink: 0;
-      background: var(--accent-light); color: var(--accent2);
-      border-radius: var(--radius-xs);
-      display: flex; align-items: center; justify-content: center;
-    }
-    .dl-all-icon svg { width: 14px; height: 14px; }
-    .dl-all-text { flex: 1; text-align: left; }
-    .dl-all-title { font-size: 12px; font-weight: 700; color: var(--text); }
-    .dl-all-sub { font-size: 10.5px; color: var(--text-muted); margin-top: 1px; }
-    .dl-all-arrow { width: 15px; height: 15px; color: var(--text-muted); flex-shrink: 0; }
+    .btn-download-all:hover { border-color: var(--accent); background: var(--surface3); }
+    .btn-download-all:disabled { border-color: var(--border); background: var(--surface3); color: var(--text-sub); }
+    .dl-all-title { display: block; font-size: 12px; font-weight: 700; }
+    .dl-all-sub { display: block; font-size: 11px; color: var(--text-muted); }
   </style>
 </head>
 <body>
 
 <!-- Header -->
 <div class="header">
-  <div class="logo">
-    <svg viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" xmlns="http://www.w3.org/2000/svg">
-      <rect x="3" y="3" width="18" height="18" rx="2" ry="2"/>
-      <circle cx="8.5" cy="8.5" r="1.5" fill="white" stroke="none"/>
-      <polyline points="21 15 16 10 5 21"/>
-    </svg>
-  </div>
-  <div class="header-text">
-    <div class="header-title">Squeezr</div>
-    <div class="header-sub">Compress selected layers to smaller file sizes without changing dimensions.</div>
-  </div>
+  <h1 class="header-title">Squeezr</h1>
+  <p class="header-sub">Compress selected layers to smaller file sizes without changing dimensions.</p>
 </div>
 
 <!-- Step 1: Select Layers -->
 <div class="section">
-  <div class="section-head">
-    <div class="step-badge">1</div>
-    <div class="section-title">Select Layers</div>
-  </div>
+  <h2 class="section-title">1. Select Layers</h2>
   <div class="card" id="selectionCard">
     <div id="selectionArea">
       <div class="empty-state">
-        <div class="empty-icon">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" xmlns="http://www.w3.org/2000/svg">
-            <rect x="3" y="3" width="18" height="18" rx="2" ry="2"/>
-            <circle cx="8.5" cy="8.5" r="1.5"/>
-            <polyline points="21 15 16 10 5 21"/>
-          </svg>
-        </div>
         <p><strong>Select a frame, group or image</strong><br>in Figma to get started</p>
       </div>
     </div>
@@ -421,78 +266,48 @@
 
 <!-- Step 2: Output Settings -->
 <div class="section">
-  <div class="section-head">
-    <div class="step-badge">2</div>
-    <div class="section-title">Output Settings</div>
-  </div>
+  <h2 class="section-title">2. Output Settings</h2>
   <div class="card">
-    <div class="field-label">Format</div>
-    <div class="format-grid">
-      <div class="format-card active" data-fmt="JPEG">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" xmlns="http://www.w3.org/2000/svg">
-          <rect x="3" y="3" width="18" height="18" rx="2" ry="2"/>
-          <circle cx="8.5" cy="8.5" r="1.5"/>
-          <polyline points="21 15 16 10 5 21"/>
-        </svg>
-        <span>JPEG</span>
-      </div>
-      <div class="format-card" data-fmt="WEBP">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" xmlns="http://www.w3.org/2000/svg">
-          <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/>
-        </svg>
-        <span>WebP</span>
-      </div>
+    <div class="field-label" id="formatLabel">Format</div>
+    <div class="format-grid" role="group" aria-labelledby="formatLabel">
+      <button type="button" class="format-card active" data-fmt="JPEG" aria-pressed="true">JPEG</button>
+      <button type="button" class="format-card" data-fmt="WEBP" aria-pressed="false">WebP</button>
     </div>
 
     <div class="divider"></div>
 
-    <div class="field-label">Target File Size</div>
+    <label class="field-label" for="targetSizeInput">Target File Size</label>
     <div class="size-row">
-      <div class="size-input-wrap">
-        <input type="number" class="size-input" id="targetSizeInput"
-               placeholder="200" min="1" max="99999" value="200" />
-      </div>
-      <div class="unit-select-wrap">
-        <select class="unit-select" id="unitSelect">
-          <option value="KB" selected>KB</option>
-          <option value="MB">MB</option>
-        </select>
+      <input type="number" class="size-input" id="targetSizeInput"
+             placeholder="200" min="1" max="99999" value="200" />
+      <div class="unit-group" role="group" aria-label="File size unit">
+        <button type="button" class="unit-btn active" data-unit="KB" aria-pressed="true">KB</button>
+        <button type="button" class="unit-btn" data-unit="MB" aria-pressed="false">MB</button>
       </div>
     </div>
 
     <div class="presets">
-      <button class="preset-btn" data-kb="50">50 KB</button>
-      <button class="preset-btn" data-kb="100">100 KB</button>
-      <button class="preset-btn" data-kb="150">150 KB</button>
-      <button class="preset-btn active" data-kb="200">200 KB</button>
-      <button class="preset-btn" data-kb="500">500 KB</button>
+      <button type="button" class="preset-btn" data-kb="50" aria-pressed="false">50 KB</button>
+      <button type="button" class="preset-btn" data-kb="100" aria-pressed="false">100 KB</button>
+      <button type="button" class="preset-btn" data-kb="150" aria-pressed="false">150 KB</button>
+      <button type="button" class="preset-btn active" data-kb="200" aria-pressed="true">200 KB</button>
+      <button type="button" class="preset-btn" data-kb="500" aria-pressed="false">500 KB</button>
     </div>
   </div>
 </div>
 
 <!-- Step 3: Compress & Export -->
 <div class="section">
-  <div class="section-head">
-    <div class="step-badge">3</div>
-    <div class="section-title">Compress &amp; Export</div>
-  </div>
+  <h2 class="section-title">3. Compress &amp; Export</h2>
   <div class="export-note">Layers will be exported at the same dimensions with optimized quality.</div>
 
   <!-- Status -->
-  <div class="status" id="status">
-    <div class="spinner" id="statusSpinner"></div>
+  <div class="status" id="status" role="status">
     <span id="statusText"></span>
   </div>
 
-  <button class="btn-primary" id="exportBtn" disabled>
-    <svg viewBox="0 0 24 24" fill="currentColor" xmlns="http://www.w3.org/2000/svg">
-      <path d="M9.94 15.5a2 2 0 0 0-1.44-1.44l-6.13-1.58a.5.5 0 0 1 0-.96l6.13-1.58a2 2 0 0 0 1.44-1.44l1.58-6.13a.5.5 0 0 1 .96 0l1.58 6.13a2 2 0 0 0 1.44 1.44l6.13 1.58a.5.5 0 0 1 0 .96l-6.13 1.58a2 2 0 0 0-1.44 1.44l-1.58 6.13a.5.5 0 0 1-.96 0Z"/>
-    </svg>
+  <button type="button" class="btn-primary" id="exportBtn" disabled>
     <span id="exportBtnText">Compress Selected Layers</span>
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" xmlns="http://www.w3.org/2000/svg">
-      <line x1="5" y1="12" x2="19" y2="12"/>
-      <polyline points="12 5 19 12 12 19"/>
-    </svg>
   </button>
 </div>
 
@@ -500,36 +315,14 @@
 <div class="output-section" id="resultsSection">
   <div class="section">
     <div class="results-header">
-      <div class="section-title">Results</div>
-      <div class="results-actions">
-        <button class="clear-btn" id="clearAllBtn">
-          Clear all
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" xmlns="http://www.w3.org/2000/svg">
-            <polyline points="3 6 5 6 21 6"/>
-            <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>
-            <line x1="10" y1="11" x2="10" y2="17"/>
-            <line x1="14" y1="11" x2="14" y2="17"/>
-          </svg>
-        </button>
-      </div>
+      <h2 class="section-title">Results</h2>
+      <button type="button" class="btn-small" id="clearAllBtn">Clear all</button>
     </div>
     <div class="card">
       <div id="resultsList"></div>
-      <button class="btn-download-all" id="downloadAllBtn">
-        <div class="dl-all-icon">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" xmlns="http://www.w3.org/2000/svg">
-            <polyline points="21 8 21 21 3 21 3 8"/>
-            <rect x="1" y="3" width="22" height="5"/>
-            <line x1="10" y1="12" x2="14" y2="12"/>
-          </svg>
-        </div>
-        <div class="dl-all-text">
-          <div class="dl-all-title" id="dlAllTitle">Download All (ZIP)</div>
-          <div class="dl-all-sub" id="dlAllSub">—</div>
-        </div>
-        <svg class="dl-all-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" xmlns="http://www.w3.org/2000/svg">
-          <polyline points="9 18 15 12 9 6"/>
-        </svg>
+      <button type="button" class="btn-download-all" id="downloadAllBtn">
+        <span class="dl-all-title" id="dlAllTitle">Download All (ZIP)</span>
+        <span class="dl-all-sub" id="dlAllSub">—</span>
       </button>
     </div>
   </div>
@@ -568,13 +361,6 @@
     if (!nodes || nodes.length === 0) {
       area.innerHTML = `
         <div class="empty-state">
-          <div class="empty-icon">
-            <svg viewBox="0 0 18 18" fill="none" xmlns="http://www.w3.org/2000/svg">
-              <rect x="2" y="2" width="14" height="14" rx="2" stroke="currentColor" stroke-width="1.3"/>
-              <path d="M5 13l3-4 2.5 3 1.5-2 2.5 3" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>
-              <circle cx="11.5" cy="6.5" r="1.2" fill="currentColor"/>
-            </svg>
-          </div>
           <p><strong>Select a frame, group or image</strong><br>in Figma to get started</p>
         </div>`;
       return;
@@ -583,42 +369,46 @@
     area.innerHTML = `
       <div class="node-list-header">
         <span class="node-count" id="nodeCount"></span>
-        <button class="link-btn" id="selectAllBtn"></button>
+        <button type="button" class="btn-small" id="selectAllBtn"></button>
       </div>
       <div class="node-list" id="nodeList"></div>`;
 
     const list = document.getElementById("nodeList");
     nodes.forEach(n => {
-      const el = document.createElement("div");
+      const el = document.createElement("button");
+      el.type = "button";
       el.className = "node-item";
       el.dataset.id = n.id;
       el.innerHTML = `
-        <div class="checkbox">
-          <svg viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
-        </div>
-        <div class="node-thumb">${thumbHtml(n.thumbnail)}</div>
-        <div class="node-info">
-          <div class="node-name">${esc(n.name)}</div>
-          <div class="node-meta">${n.type.charAt(0) + n.type.slice(1).toLowerCase()} &bull; ${n.width} &times; ${n.height}</div>
-        </div>
-        <div class="node-dims">${n.width} &times; ${n.height}</div>`;
+        <span class="node-thumb">${thumbHtml(n.thumbnail)}</span>
+        <span class="node-info">
+          <span class="node-name">${esc(n.name)}</span>
+          <span class="node-meta">${n.type.charAt(0) + n.type.slice(1).toLowerCase()} &bull; ${n.width} &times; ${n.height}</span>
+        </span>
+        <span class="node-state"></span>`;
       el.addEventListener("click", () => toggleNode(n.id));
       list.appendChild(el);
     });
 
     document.getElementById("selectAllBtn").addEventListener("click", toggleSelectAll);
 
+    syncNodeRows();
     if (nodes.length === 1) toggleNode(nodes[0].id);
     updateSelectionHeader();
   }
 
   function thumbHtml(thumbnail) {
-    if (thumbnail) return `<img src="data:image/png;base64,${thumbnail}" alt="" />`;
-    return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" xmlns="http://www.w3.org/2000/svg">
-      <rect x="3" y="3" width="18" height="18" rx="2" ry="2"/>
-      <circle cx="8.5" cy="8.5" r="1.5"/>
-      <polyline points="21 15 16 10 5 21"/>
-    </svg>`;
+    return thumbnail ? `<img src="data:image/png;base64,${thumbnail}" alt="" />` : "";
+  }
+
+  // Reflect the selected ids in each row's style, label and pressed state.
+  function syncNodeRows() {
+    document.querySelectorAll(".node-item").forEach(el => {
+      const selected = selectedNodeIds.has(el.dataset.id);
+      el.classList.toggle("selected", selected);
+      el.setAttribute("aria-pressed", String(selected));
+      el.querySelector(".node-state").textContent = selected ? "Selected" : "Select";
+    });
   }
 
   function toggleNode(id) {
@@ -627,8 +417,7 @@
     } else {
       selectedNodeIds.add(id);
     }
-    document.querySelectorAll(".node-item").forEach(el =>
-      el.classList.toggle("selected", selectedNodeIds.has(el.dataset.id)));
+    syncNodeRows();
     updateSelectionHeader();
     updateBtn();
   }
@@ -639,8 +428,7 @@
     } else {
       currentNodes.forEach(n => selectedNodeIds.add(n.id));
     }
-    document.querySelectorAll(".node-item").forEach(el =>
-      el.classList.toggle("selected", selectedNodeIds.has(el.dataset.id)));
+    syncNodeRows();
     updateSelectionHeader();
     updateBtn();
   }
@@ -654,25 +442,36 @@
     btn.textContent = (n === currentNodes.length && currentNodes.length > 0) ? "Deselect all" : "Select all";
   }
 
+  // ── Option buttons ────────────────────────────────────────────
+  // Mark one button of a group as active; pass null to clear the group.
+  function setActive(selector, activeBtn) {
+    document.querySelectorAll(selector).forEach(b => {
+      b.classList.toggle("active", b === activeBtn);
+      b.setAttribute("aria-pressed", String(b === activeBtn));
+    });
+  }
+
   // ── Format ────────────────────────────────────────────────────
   document.querySelectorAll(".format-card").forEach(btn => {
     btn.addEventListener("click", () => {
-      document.querySelectorAll(".format-card").forEach(b => b.classList.remove("active"));
-      btn.classList.add("active");
+      setActive(".format-card", btn);
       selectedFormat = btn.dataset.fmt;
     });
   });
 
   // ── Unit ─────────────────────────────────────────────────────
-  document.getElementById("unitSelect").addEventListener("change", (e) => {
-    selectedUnit = e.target.value;
+  document.querySelectorAll(".unit-btn").forEach(btn => {
+    btn.addEventListener("click", () => {
+      if (btn.dataset.unit === selectedUnit) return;
+      setUnit(btn.dataset.unit);
+      setActive(".preset-btn", null);
+    });
   });
 
   // ── Quick presets ─────────────────────────────────────────────
   document.querySelectorAll(".preset-btn").forEach(btn => {
     btn.addEventListener("click", () => {
-      document.querySelectorAll(".preset-btn").forEach(b => b.classList.remove("active"));
-      btn.classList.add("active");
+      setActive(".preset-btn", btn);
       const kb = parseInt(btn.dataset.kb);
       if (kb >= 1024) {
         setUnit("MB");
@@ -686,12 +485,12 @@
   });
 
   document.getElementById("targetSizeInput").addEventListener("input", () => {
-    document.querySelectorAll(".preset-btn").forEach(b => b.classList.remove("active"));
+    setActive(".preset-btn", null);
   });
 
   function setUnit(u) {
     selectedUnit = u;
-    document.getElementById("unitSelect").value = u;
+    setActive(".unit-btn", document.querySelector(`.unit-btn[data-unit="${u}"]`));
   }
 
   // ── Button state ──────────────────────────────────────────────
@@ -834,19 +633,11 @@
           <div class="result-name">${esc(res.name)}</div>
           <div class="result-sizes">${res.kept
             ? `${fmtBytes(res.compBytes)} <span class="after">Under target — saved as ${res.label} at full quality</span>`
-            : `${fmtBytes(res.origBytes)} Before<span class="arrow">&rarr;</span><span class="after">${fmtBytes(res.compBytes)}</span> After`}</div>
+            : `Before ${fmtBytes(res.origBytes)}, after <span class="after">${fmtBytes(res.compBytes)}</span>`}</div>
+          <div class="result-saved">Saved ${res.saved}%</div>
         </div>
-        <div class="result-badge">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><polyline points="19 12 12 19 5 12"/></svg>
-          ${res.saved}%
-        </div>
-        <button class="btn-dl-sm" data-idx="${i}" title="Download">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" xmlns="http://www.w3.org/2000/svg">
-            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
-            <polyline points="7 10 12 15 17 10"/>
-            <line x1="12" y1="15" x2="12" y2="3"/>
-          </svg>
-        </button>`;
+        <button type="button" class="btn-small btn-dl-sm" data-idx="${i}">Download</button>`;
+      item.querySelector(".btn-dl-sm").setAttribute("aria-label", `Download ${res.name}`);
       list.appendChild(item);
     });
 
@@ -904,8 +695,6 @@
     const el = document.getElementById("status");
     el.className = `status visible ${type}`;
     document.getElementById("statusText").textContent = text;
-    document.getElementById("statusSpinner").style.display =
-      type === "loading" ? "block" : "none";
   }
 
   function fmtBytes(b) {
@@ -937,7 +726,7 @@
     const btn = document.getElementById("downloadAllBtn");
     const titleEl = document.getElementById("dlAllTitle");
     const prevTitle = titleEl.textContent;
-    btn.style.opacity = "0.6";
+    btn.disabled = true;
     titleEl.textContent = "Zipping…";
     try {
       const files = await Promise.all(
@@ -951,7 +740,7 @@
       triggerDownload(zipUrl, "compressed_images.zip");
       URL.revokeObjectURL(zipUrl);
     } finally {
-      btn.style.opacity = "1";
+      btn.disabled = false;
       titleEl.textContent = prevTitle;
     }
   });
