@@ -270,8 +270,8 @@
   <div class="card">
     <div class="field-label" id="formatLabel">Format</div>
     <div class="format-grid" role="group" aria-labelledby="formatLabel">
-      <button type="button" class="format-card active" data-fmt="JPEG" aria-pressed="true">JPEG</button>
-      <button type="button" class="format-card" data-fmt="WEBP" aria-pressed="false">WebP</button>
+      <button type="button" class="format-card" data-fmt="JPEG" aria-pressed="false">JPEG</button>
+      <button type="button" class="format-card active" data-fmt="WEBP" aria-pressed="true">WebP</button>
     </div>
 
     <div class="divider"></div>
@@ -279,7 +279,7 @@
     <label class="field-label" for="targetSizeInput">Target File Size</label>
     <div class="size-row">
       <input type="number" class="size-input" id="targetSizeInput"
-             placeholder="200" min="1" max="99999" value="200" />
+             placeholder="100" min="1" max="99999" value="100" />
       <div class="unit-group" role="group" aria-label="File size unit">
         <button type="button" class="unit-btn active" data-unit="KB" aria-pressed="true">KB</button>
         <button type="button" class="unit-btn" data-unit="MB" aria-pressed="false">MB</button>
@@ -288,9 +288,9 @@
 
     <div class="presets">
       <button type="button" class="preset-btn" data-kb="50" aria-pressed="false">50 KB</button>
-      <button type="button" class="preset-btn" data-kb="100" aria-pressed="false">100 KB</button>
+      <button type="button" class="preset-btn active" data-kb="100" aria-pressed="true">100 KB</button>
       <button type="button" class="preset-btn" data-kb="150" aria-pressed="false">150 KB</button>
-      <button type="button" class="preset-btn active" data-kb="200" aria-pressed="true">200 KB</button>
+      <button type="button" class="preset-btn" data-kb="200" aria-pressed="false">200 KB</button>
       <button type="button" class="preset-btn" data-kb="500" aria-pressed="false">500 KB</button>
     </div>
   </div>
@@ -330,7 +330,7 @@
 
 <script>
   let selectedNodeIds = new Set();
-  let selectedFormat  = "JPEG";
+  let selectedFormat  = "WEBP";
   let selectedUnit    = "KB";
   let currentNodes    = [];
   let thumbById       = new Map();

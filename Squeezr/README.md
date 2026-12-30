@@ -39,9 +39,9 @@ Click a layer in the list to include or exclude it from the export. Use **Select
 
 | Setting          | Options | Default |
 | ---------------- | ------- | ------- |
-| Format           | JPEG, WebP | JPEG |
-| Target File Size | Any positive number, in KB or MB | 200 KB |
-| Presets          | 50 KB, 100 KB, 150 KB, 200 KB, 500 KB | 200 KB |
+| Format           | JPEG, WebP | WebP |
+| Target File Size | Any positive number, in KB or MB | 100 KB |
+| Presets          | 50 KB, 100 KB, 150 KB, 200 KB, 500 KB | 100 KB |
 
 The target applies to each image, not to the batch as a whole. 1 KB is 1,024 bytes and 1 MB is 1,048,576 bytes.
 
