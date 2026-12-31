@@ -13,8 +13,6 @@
     --bg-hover: var(--figma-color-bg-hover, #f1f3f6);
     --text: var(--figma-color-text, #111827);
     --text-2: var(--figma-color-text-secondary, #6b7280);
-    --text-3: var(--figma-color-text-tertiary, #9ca3af);
-    --icon: var(--figma-color-icon-secondary, #6b7280);
     --border: var(--figma-color-border, #e5e7eb);
     --border-strong: var(--figma-color-border-strong, #cbd1d9);
     --focus: var(--figma-color-border-selected, #1a6dff);
@@ -24,9 +22,10 @@
     --on-brand: var(--figma-color-text-onbrand, #ffffff);
     --danger: var(--figma-color-text-danger, #dc3412);
     --warning: var(--figma-color-text-warning, #b86200);
-    --success: var(--figma-color-text-success, #14ae5c);
+    --success: var(--figma-color-text-success, #007a3d);
     --shadow: 0 8px 24px rgba(17,24,39,0.14), 0 0 0 1px rgba(17,24,39,0.06);
-    --radius: 10px;
+    --radius-card: 8px;
+    --radius: 6px;
   }
 
   * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -43,73 +42,66 @@
     -webkit-font-smoothing: antialiased;
   }
   button { font: inherit; color: inherit; }
-  svg { display: block; flex-shrink: 0; }
+  button:focus-visible, .check:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 
   /* ── HEADER ─────────────────────────────────────── */
-  .header { flex-shrink: 0; padding: 14px 16px 10px; }
-  .header-row { display: flex; align-items: center; gap: 10px; }
-  .logo {
-    width: 32px; height: 32px; border-radius: 9px; background: var(--brand); color: var(--on-brand);
-    display: flex; align-items: center; justify-content: center;
-    font-size: 14px; font-weight: 700; letter-spacing: -0.02em;
-  }
-  .title { flex: 1; font-size: 15px; line-height: 20px; font-weight: 600; letter-spacing: -0.01em; }
-  .subtitle { margin-top: 8px; font-size: 12px; line-height: 18px; color: var(--text-2); }
-  .icon-btn {
-    width: 28px; height: 28px; border-radius: 8px; border: none; background: transparent;
-    color: var(--text); display: flex; align-items: center; justify-content: center; cursor: pointer;
-  }
-  .icon-btn:hover { background: var(--bg-hover); }
+  .header { flex-shrink: 0; padding: 12px 16px; }
+  .title { font-size: 15px; line-height: 20px; font-weight: 600; letter-spacing: -0.01em; }
+  .subtitle { margin-top: 4px; color: var(--text-2); }
 
   /* ── MAIN SCROLL AREA ───────────────────────────── */
   .main {
-    flex: 1; min-height: 0; overflow-x: hidden; overflow-y: auto; padding: 4px 12px 12px;
-    display: flex; flex-direction: column; gap: 10px;
+    flex: 1; min-height: 0; overflow-x: hidden; overflow-y: auto; padding: 0 16px 16px;
+    display: flex; flex-direction: column; gap: 12px;
     scrollbar-width: thin; scrollbar-color: var(--border-strong) transparent;
   }
   .main::-webkit-scrollbar { width: 8px; }
   .main::-webkit-scrollbar-track { background: transparent; }
   .main::-webkit-scrollbar-thumb { background: var(--border-strong); border-radius: 4px; }
-  .card { min-width: 0; border: 1px solid var(--border); border-radius: 12px; background: var(--bg-2); flex-shrink: 0; }
+  .card { min-width: 0; border: 1px solid var(--border); border-radius: var(--radius-card); background: var(--bg-2); flex-shrink: 0; }
   .card.styles { background: var(--bg); }
   .card-pad { padding: 12px; }
-  .label-row { display: flex; align-items: center; justify-content: space-between; height: 20px; margin-bottom: 8px; }
-  .label { font-size: 12px; font-weight: 600; display: inline-flex; align-items: center; gap: 6px; }
+  .label-row { display: flex; align-items: center; justify-content: space-between; margin-bottom: 4px; }
+  .label { display: block; font-size: 12px; line-height: 16px; font-weight: 600; white-space: nowrap; }
+  .section-label { font-size: 13px; }
   .link-btn {
-    border: none; background: transparent; color: var(--text-2); font-size: 12px; cursor: pointer; padding: 0 2px;
+    border: none; border-radius: 4px; background: transparent; color: var(--text-2);
+    font-size: 12px; font-weight: 500; cursor: pointer; padding: 0 4px; margin-right: -4px;
   }
-  .link-btn:hover { color: var(--text); }
+  .link-btn:hover:not(:disabled) { color: var(--text); text-decoration: underline; }
   .link-btn[hidden] { display: none; }
-  .link-btn.brand { color: var(--brand); font-weight: 500; }
-  .link-btn.brand:hover { color: var(--brand-hover); }
-  .help { color: var(--text-3); cursor: help; }
-  .divider { height: 1px; background: var(--border); margin: 12px 0; }
-  .grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; }
-  .grid > * { min-width: 0; }
+  .link-btn.brand { color: var(--brand); }
+  .link-btn.brand:hover:not(:disabled) { color: var(--brand-hover); }
+  .link-btn:disabled { color: var(--text-2); font-weight: 400; cursor: default; }
+  .field { margin-top: 12px; }
+  .grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; align-items: start; margin-top: 12px; }
+  .grid .label { margin-bottom: 4px; }
+  .helper { margin-top: 8px; font-size: 11px; color: var(--text-2); }
 
   /* ── INPUTS ─────────────────────────────────────── */
   .input {
     position: relative; display: flex; align-items: center;
-    height: 36px; border-radius: 9px;
+    height: 32px; border-radius: var(--radius);
     background: var(--bg); border: 1px solid var(--border);
     transition: border-color 0.1s, box-shadow 0.1s;
   }
   .input:hover { border-color: var(--border-strong); }
   .input:focus-within { border-color: var(--focus); box-shadow: 0 0 0 3px var(--brand-soft); }
   .input.invalid { border-color: var(--danger); }
-  .input.disabled { opacity: 0.55; }
-  .input .lead { margin-left: 10px; color: var(--icon); }
+  .input.disabled { background: transparent; border-color: var(--border); }
   .input input, .input select {
     flex: 1; min-width: 0; width: 100%; height: 100%; text-overflow: ellipsis;
-    background: transparent; border: none; outline: none;
-    color: var(--text); font: inherit; font-size: 12.5px;
-    padding: 0 10px;
+    background: transparent; border: none; border-radius: inherit; outline: none;
+    color: var(--text); font: inherit;
+    padding: 0 8px;
   }
-  .input input::placeholder { color: var(--text-3); }
-  .input select { appearance: none; -webkit-appearance: none; cursor: pointer; padding-right: 30px; }
-  .input select:disabled { cursor: default; }
+  .input input::placeholder { color: var(--text-2); }
+  .input select { appearance: none; -webkit-appearance: none; cursor: pointer; padding-right: 64px; }
+  .input select:disabled { color: var(--text-2); opacity: 1; cursor: default; }
   .input select option { background: var(--bg); color: var(--text); }
-  .input .trail { position: absolute; right: 10px; color: var(--icon); pointer-events: none; }
+  .change { flex-shrink: 0; font-size: 12px; font-weight: 500; color: var(--text-2); }
+  .input .change { position: absolute; right: 12px; pointer-events: none; }
+  .input.disabled .change { display: none; }
   .hint { font-size: 11px; color: var(--danger); margin-top: 4px; display: none; }
   .invalid + .hint { display: block; }
 
@@ -118,70 +110,71 @@
   .popover {
     position: absolute; top: calc(100% + 4px); left: 0; right: 0; z-index: 20;
     max-height: 232px; overflow-y: auto;
-    background: var(--bg); border-radius: 10px; box-shadow: var(--shadow);
+    background: var(--bg); border: 1px solid var(--border); border-radius: var(--radius-card); box-shadow: var(--shadow);
     padding: 4px; display: none;
   }
   .combo.open .popover { display: block; }
   .option {
     display: flex; align-items: center; justify-content: space-between; gap: 8px;
-    height: 30px; padding: 0 10px; border-radius: 7px; cursor: default;
+    height: 32px; padding: 0 8px; border-radius: var(--radius); cursor: default;
   }
-  .option.active { background: var(--brand); color: var(--on-brand); }
-  .option.active .option-meta { color: var(--on-brand); opacity: 0.8; }
-  .option-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .option.active { background: var(--brand-soft); }
+  .option-name { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .option-name mark { background: none; color: inherit; font-weight: 600; }
-  .option-meta { font-size: 11px; color: var(--text-3); flex-shrink: 0; }
-  .popover-empty { padding: 10px; color: var(--text-3); }
+  .option-meta { font-size: 11px; color: var(--text-2); flex-shrink: 0; }
+  .option.active .option-meta { color: var(--text); }
+  .popover-empty { padding: 8px; color: var(--text-2); overflow-wrap: anywhere; }
 
   .chosen {
-    margin-top: 10px; width: 100%; text-align: left;
-    display: flex; align-items: center; gap: 8px;
-    padding: 10px 12px; border-radius: 9px; border: 1px solid var(--border);
+    margin-top: 8px; width: 100%; text-align: left;
+    display: flex; align-items: center; gap: 12px;
+    padding: 8px 12px; border-radius: var(--radius); border: 1px solid var(--border);
     background: var(--bg); cursor: pointer;
   }
   .chosen:hover { border-color: var(--border-strong); }
+  .chosen:hover .change { color: var(--text); }
+  .chosen:focus-visible { outline-offset: -2px; }
   .chosen[hidden] { display: none; }
   .chosen-text { flex: 1; min-width: 0; }
-  .chosen-name { font-size: 13px; line-height: 18px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .chosen-meta { font-size: 12px; color: var(--text-2); }
-  .chev { color: var(--icon); }
+  .chosen-name { display: block; font-size: 13px; line-height: 20px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .chosen-meta { display: block; font-size: 11px; color: var(--text-2); }
 
   /* ── STYLE LIST ─────────────────────────────────── */
-  .styles-head { display: flex; align-items: center; justify-content: space-between; padding: 14px 12px 10px; }
-  .styles-count { font-size: 12px; color: var(--text-2); }
+  .styles-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 12px 12px 8px; }
+  .styles-count { color: var(--text-2); }
   .styles-tools { padding: 0 12px; }
-  .chips { display: flex; gap: 6px; padding: 10px 12px 12px; overflow-x: auto; scrollbar-width: none; }
-  .chips::-webkit-scrollbar { display: none; }
+  .chips { display: flex; flex-wrap: wrap; gap: 4px; padding: 8px 12px 12px; }
   .chip {
-    flex-shrink: 0; max-width: 150px; height: 28px; padding: 0 10px; border-radius: 14px;
+    max-width: 160px; height: 28px; padding: 0 8px; border-radius: var(--radius);
     border: 1px solid var(--border); background: var(--bg); color: var(--text);
-    display: inline-flex; align-items: center; gap: 6px; font-size: 12px; cursor: pointer;
+    display: inline-flex; align-items: center; gap: 4px; font-size: 12px; cursor: pointer;
   }
   .chip:hover { background: var(--bg-hover); }
-  .chip.on { background: var(--brand); border-color: var(--brand); color: var(--on-brand); }
-  .chip-label { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .chip-count {
-    min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; font-size: 11px;
-    background: var(--bg-hover); color: var(--text-2); display: inline-flex; align-items: center; justify-content: center;
-  }
-  .chip.on .chip-count { background: rgba(255,255,255,0.25); color: var(--on-brand); }
+  .chip.on { background: var(--brand-soft); border-color: var(--brand); }
+  .chip:focus-visible { outline-offset: -2px; }
+  .chip-label { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .chip-count { flex-shrink: 0; font-size: 11px; color: var(--text-2); font-variant-numeric: tabular-nums; }
+  .chip.on .chip-count { color: var(--text); }
 
   .item {
     display: flex; align-items: center; gap: 12px;
-    padding: 10px 12px; cursor: pointer; user-select: none;
+    padding: 8px 12px; cursor: pointer; user-select: none;
     border-top: 1px solid var(--border);
   }
   .item:hover { background: var(--bg-hover); }
-  .item:last-child { border-radius: 0 0 11px 11px; }
+  .item:last-child { border-radius: 0 0 7px 7px; }
   .item-text { flex: 1; min-width: 0; }
-  .item-name { display: flex; align-items: center; gap: 6px; font-size: 13px; line-height: 18px; font-weight: 600; }
-  .item-name span:first-child { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .item-name { display: flex; align-items: center; gap: 8px; font-size: 13px; line-height: 20px; font-weight: 600; }
+  .item-name span:first-child { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .item-meta { font-size: 12px; color: var(--text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .item-size { text-align: left; font-size: 12px; color: var(--text-2); white-space: nowrap; min-width: 74px; }
+  .item-size {
+    flex-shrink: 0; min-width: 72px; text-align: right; font-size: 12px; line-height: 18px;
+    color: var(--text-2); white-space: nowrap; font-variant-numeric: tabular-nums;
+  }
 
   .badge {
-    flex-shrink: 0; display: inline-flex; align-items: center;
-    height: 18px; padding: 0 6px; border-radius: 5px; font-size: 10.5px; font-weight: 500;
+    flex-shrink: 0; max-width: 60%; height: 20px; line-height: 20px; padding: 0 4px; border-radius: 4px;
+    font-size: 11px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
   }
   .badge.success { color: var(--success); background: color-mix(in srgb, var(--success) 12%, transparent); }
   .badge.warn { color: var(--warning); background: color-mix(in srgb, var(--warning) 12%, transparent); }
@@ -190,74 +183,60 @@
   /* ── CHECKBOX ───────────────────────────────────── */
   .check {
     appearance: none; -webkit-appearance: none; flex-shrink: 0;
-    width: 20px; height: 20px; margin: 0; border-radius: 6px;
-    border: 1.5px solid var(--border-strong); background: var(--bg);
+    width: 16px; height: 16px; margin: 0; border-radius: 4px;
+    border: 1px solid var(--border-strong); background: var(--bg);
     display: grid; place-content: center; cursor: pointer;
+    scroll-margin: 12px; /* keeps the focus outline clear of the scroll area's edge */
   }
   .check::after {
-    content: ""; width: 10px; height: 6px; display: none;
+    content: ""; width: 8px; height: 5px; display: none;
     border-left: 2px solid var(--on-brand); border-bottom: 2px solid var(--on-brand);
     transform: translateY(-1px) rotate(-45deg);
   }
   .check:checked { background: var(--brand); border-color: var(--brand); }
   .check:checked::after { display: block; }
-  .check:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 
   /* ── EMPTY STATES ───────────────────────────────── */
-  .empty { padding: 32px 24px; text-align: center; color: var(--text-3); border-top: 1px solid var(--border); }
-  .empty-title { color: var(--text-2); font-weight: 500; margin-bottom: 4px; }
+  .empty { padding: 32px 24px; text-align: center; color: var(--text-2); border-top: 1px solid var(--border); }
+  .empty-title { color: var(--text); font-weight: 600; margin-bottom: 4px; }
 
   /* ── FOOTER ─────────────────────────────────────── */
   .footer {
-    flex-shrink: 0; padding: 10px 16px 14px; border-top: 1px solid var(--border); background: var(--bg);
+    flex-shrink: 0; padding: 12px 16px; border-top: 1px solid var(--border); background: var(--bg);
   }
-  .footer-row { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
-  .selected-info { display: flex; align-items: center; gap: 8px; color: var(--text-2); font-size: 12.5px; }
+  .footer-row { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
+  .selected-info { color: var(--text-2); }
   .btn {
-    width: 100%; height: 44px; border-radius: 10px; border: none;
-    background: var(--brand); color: var(--on-brand); font-size: 14px; font-weight: 500;
-    display: flex; align-items: center; justify-content: center; gap: 10px; cursor: pointer;
+    width: 100%; height: 40px; border-radius: var(--radius); border: 1px solid transparent;
+    background: var(--brand); color: var(--on-brand); font-size: 13px; font-weight: 600; cursor: pointer;
   }
   .btn:hover:not(:disabled) { background: var(--brand-hover); }
-  .btn:disabled { opacity: 0.4; cursor: default; }
-  .btn:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
-  .spinner {
-    width: 14px; height: 14px; border-radius: 50%; display: none;
-    border: 2px solid currentColor; border-right-color: transparent; animation: spin 0.7s linear infinite;
-  }
-  .btn.loading .spinner { display: block; }
-  .btn.loading .play { display: none; }
+  .btn:disabled { background: var(--bg-2); border-color: var(--border); color: var(--text-2); cursor: default; }
 
   /* ── TOAST ──────────────────────────────────────── */
   .toast {
-    position: fixed; left: 16px; right: 16px; bottom: 120px; z-index: 30;
+    position: fixed; left: 16px; right: 16px; bottom: 104px; z-index: 30;
     display: flex; align-items: flex-start; gap: 8px;
-    padding: 10px 12px; border-radius: 10px;
+    padding: 12px; border-radius: var(--radius); border-left: 4px solid transparent;
     background: #1e1e1e; color: #ffffff; box-shadow: var(--shadow);
-    font-size: 11.5px; line-height: 16px;
-    opacity: 0; transform: translateY(6px); pointer-events: none;
-    transition: opacity 0.15s, transform 0.15s;
+    opacity: 0; visibility: hidden; transform: translateY(4px);
+    transition: opacity 0.15s, transform 0.15s, visibility 0s 0.15s;
   }
-  .toast.show { opacity: 1; transform: none; pointer-events: auto; }
-  .toast-icon { margin-top: 1px; }
-  .toast.success .toast-icon { color: #14ae5c; }
-  .toast.error .toast-icon { color: #f24822; }
-  .toast-text { flex: 1; }
-  .toast .icon-btn { width: 18px; height: 18px; border-radius: 4px; color: rgba(255,255,255,0.6); margin: -1px -4px 0 0; }
-  .toast .icon-btn:hover { background: rgba(255,255,255,0.1); color: #ffffff; }
-
-  @keyframes spin { to { transform: rotate(360deg); } }
+  .toast.show { opacity: 1; visibility: visible; transform: none; transition-delay: 0s; }
+  .toast.success { border-left-color: #14ae5c; }
+  .toast.error { border-left-color: #f24822; }
+  .toast-label { flex-shrink: 0; font-weight: 600; }
+  .toast-text { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+  .toast .link-btn { flex-shrink: 0; color: rgba(255,255,255,0.8); }
+  .toast .link-btn:hover { color: #ffffff; }
 </style>
 </head>
 <body>
 
   <!-- ── HEADER ───────────────────────────────────── -->
   <div class="header">
-    <div class="header-row">
-      <div class="logo">Tt</div>
-      <div class="title" id="title">Update Text Styles</div>
-    </div>
-    <div class="subtitle" id="subtitle">Update multiple text styles at once. Choose a new font, weight, size, line height and letter spacing.</div>
+    <h1 class="title" id="title">Update Text Styles</h1>
+    <p class="subtitle" id="subtitle">Update multiple text styles at once. Choose a new font, weight, size, line height and letter spacing.</p>
   </div>
 
   <div class="main">
@@ -265,83 +244,72 @@
     <!-- ── CHANGES ──────────────────────────────────── -->
     <div class="card card-pad">
       <div class="label-row">
-        <div class="label">Font Family</div>
+        <label class="label" for="family">Font Family</label>
         <button class="link-btn" id="reset" title="Clear all fields" hidden>Clear</button>
       </div>
 
       <div class="combo" id="combo">
         <div class="input" id="family-box">
-          <svg class="lead" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><circle cx="7" cy="7" r="4.8"/><path d="M10.6 10.6L14 14"/></svg>
           <input type="text" id="family" placeholder="Search fonts..." autocomplete="off" spellcheck="false"
                  role="combobox" aria-expanded="false" aria-controls="font-options" aria-autocomplete="list" />
-          <svg class="trail" width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 4.5L6 8l3.5-3.5"/></svg>
         </div>
-        <div class="popover" id="font-options" role="listbox"></div>
+        <div class="popover" id="font-options" role="listbox" aria-label="Fonts"></div>
       </div>
 
       <button class="chosen" id="chosen" hidden>
-        <div class="chosen-text">
-          <div class="chosen-name" id="chosen-name"></div>
-          <div class="chosen-meta" id="chosen-meta"></div>
-        </div>
-        <svg class="chev" width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 2.5L9.5 7 5 11.5"/></svg>
+        <span class="chosen-text">
+          <span class="chosen-name" id="chosen-name"></span>
+          <span class="chosen-meta" id="chosen-meta"></span>
+        </span>
+        <span class="change">Change</span>
       </button>
 
-      <div class="divider"></div>
-
-      <div class="label-row"><div class="label">Font Weight</div></div>
-      <div class="input" id="weight-box">
-        <select id="weight" disabled>
-          <option value="">Keep original (match weight)</option>
-        </select>
-        <svg class="trail" width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 4.5L6 8l3.5-3.5"/></svg>
-      </div>
-
-      <div style="margin-top: 14px;">
-        <div class="label-row"><div class="label">Font Size</div></div>
-        <div class="input" id="font-size-box">
-          <input type="text" id="font-size" placeholder="e.g. 16" autocomplete="off" spellcheck="false" />
+      <div class="field">
+        <div class="label-row"><label class="label" for="weight">Font Weight</label></div>
+        <div class="input disabled" id="weight-box">
+          <select id="weight" disabled>
+            <option value="">Keep original (match weight)</option>
+          </select>
+          <span class="change" aria-hidden="true">Change</span>
         </div>
-        <div class="hint">Use 16 or 16px.</div>
       </div>
 
-      <div class="grid" style="margin-top: 14px;">
+      <div class="grid">
         <div>
-          <div class="label-row">
-            <div class="label">Line Height
-              <svg class="help" width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"><title>Pixels (24), percent (150%) or auto</title><circle cx="7" cy="7" r="5.8"/><path d="M5.4 5.4a1.7 1.7 0 1 1 2.4 1.55c-.5.25-.8.6-.8 1.1M7 9.9v.1"/></svg>
-            </div>
+          <label class="label" for="font-size">Font Size</label>
+          <div class="input" id="font-size-box">
+            <input type="text" id="font-size" placeholder="16" autocomplete="off" spellcheck="false" aria-describedby="font-size-hint" />
           </div>
+          <div class="hint" id="font-size-hint">Use 16 or 16px.</div>
+        </div>
+        <div>
+          <label class="label" for="line-height">Line Height</label>
           <div class="input" id="line-height-box">
-            <input type="text" id="line-height" placeholder="e.g. 24, 150% or auto" autocomplete="off" spellcheck="false" />
+            <input type="text" id="line-height" placeholder="24 or 150%" autocomplete="off" spellcheck="false" aria-describedby="line-height-hint" />
           </div>
-          <div class="hint">Use 24, 24px, 150% or auto.</div>
+          <div class="hint" id="line-height-hint">Use 24, 24px, 150% or auto.</div>
         </div>
         <div>
-          <div class="label-row">
-            <div class="label">Letter Spacing
-              <svg class="help" width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"><title>Percent (-2%) or pixels (0.5px)</title><circle cx="7" cy="7" r="5.8"/><path d="M5.4 5.4a1.7 1.7 0 1 1 2.4 1.55c-.5.25-.8.6-.8 1.1M7 9.9v.1"/></svg>
-            </div>
-          </div>
+          <label class="label" for="letter-spacing">Letter Spacing</label>
           <div class="input" id="letter-spacing-box">
-            <input type="text" id="letter-spacing" placeholder="e.g. -2 or 0.5px" autocomplete="off" spellcheck="false" />
+            <input type="text" id="letter-spacing" placeholder="-2%" autocomplete="off" spellcheck="false" aria-describedby="letter-spacing-hint" />
           </div>
-          <div class="hint">Use -2, -2% or 0.5px.</div>
+          <div class="hint" id="letter-spacing-hint">Use -2, -2% or 0.5px.</div>
         </div>
       </div>
+      <p class="helper">Line height: 24, 150% or auto. Letter spacing: -2% or 0.5px.</p>
     </div>
 
     <!-- ── TEXT STYLES ──────────────────────────────── -->
     <div class="card styles">
       <div class="styles-head">
-        <div class="label" id="list-label">Text Styles</div>
+        <div class="label section-label" id="list-label">Text Styles</div>
         <div class="styles-count" id="style-count"></div>
       </div>
 
       <div class="styles-tools">
         <div class="input">
-          <svg class="lead" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><circle cx="7" cy="7" r="4.8"/><path d="M10.6 10.6L14 14"/></svg>
-          <input type="text" id="search" placeholder="Search styles..." autocomplete="off" spellcheck="false" />
+          <input type="text" id="search" placeholder="Search styles..." aria-label="Search styles" autocomplete="off" spellcheck="false" />
         </div>
       </div>
 
@@ -357,24 +325,19 @@
   <div class="footer">
     <div class="footer-row">
       <div class="selected-info">
-        <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M9.5 2H4.5A1.5 1.5 0 0 0 3 3.5v9A1.5 1.5 0 0 0 4.5 14h7a1.5 1.5 0 0 0 1.5-1.5V5.5L9.5 2z"/><path d="M9.5 2v3.5H13"/></svg>
         <span id="selected-label">0 styles selected</span>
       </div>
       <button class="link-btn brand" id="select-all">Select all</button>
     </div>
     <button class="btn" id="apply" disabled>
-      <span class="spinner"></span>
-      <svg class="play" width="14" height="14" viewBox="0 0 14 14" fill="currentColor"><path d="M3 1.8v10.4a.6.6 0 0 0 .9.5l8.4-5.2a.6.6 0 0 0 0-1L3.9 1.3a.6.6 0 0 0-.9.5z"/></svg>
       <span id="apply-label">Apply Changes</span>
     </button>
   </div>
 
   <div class="toast" id="toast" role="status">
-    <svg class="toast-icon" id="toast-icon" width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"></svg>
+    <span class="toast-label" id="toast-label"></span>
     <div class="toast-text" id="toast-text"></div>
-    <button class="icon-btn" id="toast-close" title="Dismiss">
-      <svg width="10" height="10" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><path d="M3 3l6 6M9 3l-6 6"/></svg>
-    </button>
+    <button class="link-btn" id="toast-close">Dismiss</button>
   </div>
 
 <script>
@@ -414,7 +377,7 @@
   var applyBtn = document.getElementById("apply");
   var applyLabel = document.getElementById("apply-label");
   var toast = document.getElementById("toast");
-  var toastIcon = document.getElementById("toast-icon");
+  var toastLabel = document.getElementById("toast-label");
   var toastText = document.getElementById("toast-text");
   var titleEl = document.getElementById("title");
   var subtitleEl = document.getElementById("subtitle");
@@ -431,6 +394,7 @@
       : "Update multiple text styles at once. Choose a new font, weight, size, line height and letter spacing.";
     listLabel.textContent = sel ? "Text in Selection" : "Text Styles";
     searchInput.placeholder = sel ? "Search fonts in selection..." : "Search styles...";
+    searchInput.setAttribute("aria-label", sel ? "Search fonts in selection" : "Search styles");
   }
 
   function post(msg) { parent.postMessage({ pluginMessage: msg }, "*"); }
@@ -446,15 +410,11 @@
   // ── Toast ────────────────────────────────────────
 
   var toastTimer = null;
-  var TOAST_ICONS = {
-    success: '<circle cx="7" cy="7" r="5.8"/><path d="M4.6 7.1l1.7 1.7 3.1-3.3"/>',
-    error: '<circle cx="7" cy="7" r="5.8"/><path d="M7 4.2v3.4M7 9.7v.1"/>',
-  };
 
   function showToast(text, kind) {
     clearTimeout(toastTimer);
     toast.className = "toast show " + kind;
-    toastIcon.innerHTML = TOAST_ICONS[kind];
+    toastLabel.textContent = kind === "error" ? "Error" : "Done";
     toastText.textContent = text;
     if (kind === "success") toastTimer = setTimeout(hideToast, 4000);
   }
@@ -467,7 +427,7 @@
 
   function targetFamily() { return chosenFamily || null; }
 
-  // "" → keep, "16" or "16px" → size in px. Returns undefined if invalid.
+  // "" = keep, "16" or "16px" = size in px. Returns undefined if invalid.
   function parseFontSize(raw) {
     var s = raw.trim().toLowerCase();
     if (!s) return null;
@@ -476,7 +436,7 @@
     return parseFloat(m[1]);
   }
 
-  // "" → keep, "auto" → AUTO, "150%" → PERCENT, "24" or "24px" → PIXELS. Returns undefined if invalid.
+  // "" = keep, "auto" = AUTO, "150%" = PERCENT, "24" or "24px" = PIXELS. Returns undefined if invalid.
   function parseLineHeight(raw) {
     var s = raw.trim().toLowerCase();
     if (!s) return null;
@@ -486,7 +446,7 @@
     return { value: parseFloat(m[1]), unit: m[2] === "%" ? "PERCENT" : "PIXELS" };
   }
 
-  // "" → keep, "0.5px" → PIXELS, "-2" or "-2%" → PERCENT (Figma's default unit). Returns undefined if invalid.
+  // "" = keep, "0.5px" = PIXELS, "-2" or "-2%" = PERCENT (Figma's default unit). Returns undefined if invalid.
   function parseLetterSpacing(raw) {
     var s = raw.trim().toLowerCase();
     if (!s) return null;
@@ -495,15 +455,20 @@
     return { value: parseFloat(m[1]), unit: m[2] === "px" ? "PIXELS" : "PERCENT" };
   }
 
+  function markInvalid(box, input, invalid) {
+    box.classList.toggle("invalid", invalid);
+    input.setAttribute("aria-invalid", String(invalid));
+  }
+
   // Returns the changes requested in the form, or null if a field is invalid.
   function pendingChanges() {
     var family = targetFamily();
     var fontSize = parseFontSize(fontSizeInput.value);
     var lineHeight = parseLineHeight(lineHeightInput.value);
     var letterSpacing = parseLetterSpacing(letterSpacingInput.value);
-    fontSizeBox.classList.toggle("invalid", fontSize === undefined);
-    lineHeightBox.classList.toggle("invalid", lineHeight === undefined);
-    letterSpacingBox.classList.toggle("invalid", letterSpacing === undefined);
+    markInvalid(fontSizeBox, fontSizeInput, fontSize === undefined);
+    markInvalid(lineHeightBox, lineHeightInput, lineHeight === undefined);
+    markInvalid(letterSpacingBox, letterSpacingInput, letterSpacing === undefined);
     if (fontSize === undefined || lineHeight === undefined || letterSpacing === undefined) return null;
     return {
       family: family,
@@ -530,6 +495,13 @@
     combo.classList.remove("open");
     familyInput.setAttribute("aria-expanded", "false");
     activeIndex = -1;
+    syncActiveOption();
+  }
+
+  // Tells screen readers which option is highlighted while focus stays in the input.
+  function syncActiveOption() {
+    if (activeIndex >= 0) familyInput.setAttribute("aria-activedescendant", "font-option-" + activeIndex);
+    else familyInput.removeAttribute("aria-activedescendant");
   }
 
   function renderFontOptions() {
@@ -548,6 +520,7 @@
     }
     if (activeIndex >= matches.length) activeIndex = matches.length - 1;
     if (activeIndex < 0 && q && matches.length) activeIndex = 0;
+    syncActiveOption();
 
     if (!families.length) {
       fontOptions.innerHTML = '<div class="popover-empty">Loading fonts…</div>';
@@ -565,7 +538,7 @@
         name = escapeHtml(f.slice(0, at)) + "<mark>" + escapeHtml(f.slice(at, at + q.length)) + "</mark>" + escapeHtml(f.slice(at + q.length));
       }
       var n = stylesByFamily[f].length;
-      return '<div class="option' + (i === activeIndex ? " active" : "") + '" role="option" data-index="' + i + '">' +
+      return '<div class="option' + (i === activeIndex ? " active" : "") + '" role="option" id="font-option-' + i + '" aria-selected="' + (i === activeIndex) + '" data-index="' + i + '">' +
         '<span class="option-name">' + name + "</span>" +
         '<span class="option-meta">' + plural(n, "style") + "</span>" +
       "</div>";
@@ -581,7 +554,11 @@
   function setActive(index) {
     activeIndex = index;
     var options = fontOptions.querySelectorAll(".option");
-    for (var i = 0; i < options.length; i++) options[i].classList.toggle("active", i === index);
+    for (var i = 0; i < options.length; i++) {
+      options[i].classList.toggle("active", i === index);
+      options[i].setAttribute("aria-selected", String(i === index));
+    }
+    syncActiveOption();
     scrollActiveIntoView();
   }
 
@@ -734,7 +711,7 @@
       .concat(top.map(function (f) { return { key: f, label: f, count: counts[f] }; }));
 
     chipsEl.innerHTML = chips.map(function (c) {
-      return '<button class="chip' + (c.key === filter ? " on" : "") + '" data-filter="' + escapeHtml(c.key) + '" title="' + escapeHtml(c.label) + '">' +
+      return '<button class="chip' + (c.key === filter ? " on" : "") + '" aria-pressed="' + (c.key === filter) + '" data-filter="' + escapeHtml(c.key) + '" title="' + escapeHtml(c.label) + '">' +
         '<span class="chip-label">' + escapeHtml(c.label) + "</span>" +
         '<span class="chip-count">' + c.count + "</span></button>";
     }).join("");
@@ -745,6 +722,9 @@
     if (!chip) return;
     filter = chip.getAttribute("data-filter");
     renderList();
+    // Rendering replaces the chips, so put focus back on the one that was clicked.
+    var current = chipsEl.querySelector(".chip.on");
+    if (current) current.focus({ preventScroll: true });
   });
 
   function badgeHtml(note) {
@@ -760,7 +740,6 @@
         '<div class="item-meta">' + escapeHtml(s.layers != null ? plural(s.layers, "layer") : s.family + " · " + s.style) + "</div>" +
       "</div>" +
       '<div class="item-size"><div>' + escapeHtml(s.size) + ' px</div><div>' + escapeHtml(s.lineHeight + " · " + s.letterSpacing) + "</div></div>" +
-      '<svg class="chev" width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 2.5L9.5 7 5 11.5"/></svg>' +
     "</label>";
   }
 
@@ -832,7 +811,7 @@
     var ids = selectedIds();
     if (applying || !changes || !ids.length || !(changes.family || changes.fontSize || changes.lineHeight || changes.letterSpacing)) return;
     applying = true;
-    applyBtn.classList.add("loading");
+    applyBtn.setAttribute("aria-busy", "true");
     hideToast();
     updateControls();
     post({ type: "apply", mode: mode, styleIds: ids, options: changes });
@@ -840,7 +819,7 @@
 
   function finishApply() {
     applying = false;
-    applyBtn.classList.remove("loading");
+    applyBtn.removeAttribute("aria-busy");
     updateControls();
   }
 
@@ -906,7 +885,7 @@
             notes[id] = { kind: "error", text: "Failed", title: r.error };
           } else if (r.fallback) {
             fallbacks++;
-            notes[id] = { kind: "warn", text: "→ " + r.to, title: "No \"" + r.from + "\" in this font. Used \"" + r.to + "\"." };
+            notes[id] = { kind: "warn", text: "Used " + r.to, title: "No \"" + r.from + "\" in this font. Used \"" + r.to + "\"." };
           } else if (!notes[id]) {
             notes[id] = { kind: "success", text: "Updated" };
           }
