@@ -22,15 +22,62 @@ type View = 'idle' | 'exporting' | 'done' | 'error' | 'cancelled';
 
 let frames: FrameInfo[] = [];
 const excluded = new Set<string>();
-const seen = new Set<string>();
 const thumbs = new Map<string, string>();
 let view: View = 'idle';
 let layout: DeckLayout = { widthIn: 10, heightIn: 5.625 };
 let slides: SlideModel[] = [];
 let images: Record<string, Uint8Array> = {};
 let dragId: string | null = null;
-let openMenuId: string | null = null;
 const userCollapsed = new Set<string>();
+
+// ---- Popups --------------------------------------------------------------------
+
+const scroller = document.querySelector('main') as HTMLElement;
+const nothingOpen = (): void => undefined;
+/** Closes the dropdown or row menu, whichever is open. Only one popup can be open at a time. */
+let closeOpenPopup = nothingOpen;
+
+/** Shows a popup next to its trigger; it closes on outside click, scroll, resize and window blur. */
+function openPopup(popup: HTMLElement, trigger: HTMLElement, align: 'fill' | 'right', onClose = nothingOpen): void {
+  closeOpenPopup();
+  popup.classList.add('popup');
+  document.body.append(popup);
+  // Fixed positioning so the popup is never clipped by the scrolling body; flip up if there is no room below.
+  const r = trigger.getBoundingClientRect();
+  if (align === 'fill') {
+    popup.style.left = `${r.left}px`;
+    popup.style.width = `${r.width}px`;
+  } else popup.style.right = `${document.documentElement.clientWidth - r.right}px`;
+  const below = window.innerHeight - r.bottom - 8;
+  if (popup.offsetHeight > below && r.top > below) popup.style.bottom = `${window.innerHeight - r.top + 4}px`;
+  else popup.style.top = `${r.bottom + 4}px`;
+  trigger.setAttribute('aria-expanded', 'true');
+
+  const close = (): void => {
+    if (closeOpenPopup !== close) return;
+    closeOpenPopup = nothingOpen;
+    const hadFocus = popup.contains(document.activeElement);
+    document.removeEventListener('mousedown', onOutside, true);
+    scroller.removeEventListener('scroll', close);
+    window.removeEventListener('resize', close);
+    window.removeEventListener('blur', close);
+    popup.remove();
+    trigger.setAttribute('aria-expanded', 'false');
+    onClose();
+    // Never pull focus back from the Figma canvas.
+    if (hadFocus && document.hasFocus()) trigger.focus({ preventScroll: true });
+  };
+  const onOutside = (e: Event): void => {
+    if (!popup.contains(e.target as Node) && !trigger.contains(e.target as Node)) close();
+  };
+  closeOpenPopup = close;
+  // Pressing the mouse inside must not move focus, or blur would close the popup before the click lands.
+  popup.addEventListener('mousedown', (e) => e.preventDefault());
+  document.addEventListener('mousedown', onOutside, true);
+  scroller.addEventListener('scroll', close);
+  window.addEventListener('resize', close);
+  window.addEventListener('blur', close);
+}
 
 // ---- Custom dropdown ----------------------------------------------------------
 
@@ -38,109 +85,114 @@ interface SelectOption {
   value: string;
   label: string;
   hint?: string;
-  badge?: string;
 }
 
-const CHECK = '<svg class="check" width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 6.5l2.5 2.5 4.5-5.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
-const CHEVRON = '<svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.5l3 3 3-3" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>';
-
 const selectValues = new Map<string, string>();
-let closeOpenSelect: (() => void) | null = null;
 
-/** Replaces a native <select> with a styled, keyboard-accessible menu. Value is read with selectValue(id). */
+/**
+ * Replaces a native <select> with a styled, keyboard-accessible list. Value is read with selectValue(id).
+ * Focus always stays on the trigger; the highlighted row is only marked.
+ */
 function createSelect(id: string, choices: SelectOption[], initial: string): void {
-  const host = $(id);
   selectValues.set(id, initial);
   const trigger = el('button', 'select-trigger');
   trigger.type = 'button';
   trigger.id = `${id}Trigger`;
+  trigger.setAttribute('role', 'combobox');
   trigger.setAttribute('aria-haspopup', 'listbox');
   trigger.setAttribute('aria-expanded', 'false');
-  host.append(trigger);
-  let menu: HTMLElement | null = null;
+  trigger.setAttribute('aria-controls', `${id}Menu`);
+  const value = el('span');
+  const change = el('span', 'change', 'Change');
+  change.setAttribute('aria-hidden', 'true');
+  trigger.append(value, change);
+  $(id).append(trigger);
+  let items: HTMLElement[] = [];
   let active = 0;
 
-  const current = (): SelectOption => choices.find((c) => c.value === selectValues.get(id)) ?? (choices[0] as SelectOption);
+  const isOpen = (): boolean => items.length > 0;
+  const selectedIndex = (): number => Math.max(0, choices.findIndex((c) => c.value === selectValues.get(id)));
   const paint = (): void => {
-    const c = current();
-    trigger.textContent = '';
-    trigger.append(el('span', 'value', c.label));
-    if (c.badge) trigger.append(el('span', 'badge', c.badge));
-    trigger.insertAdjacentHTML('beforeend', CHEVRON);
+    value.textContent = choices[selectedIndex()]?.label ?? '';
   };
-  const close = (): void => {
-    menu?.remove();
-    menu = null;
-    trigger.setAttribute('aria-expanded', 'false');
-    closeOpenSelect = null;
-    document.removeEventListener('mousedown', onOutside, true);
-    window.removeEventListener('resize', close);
+  const highlight = (index: number): void => {
+    active = index;
+    items.forEach((n, i) => n.classList.toggle('active', i === index));
+    items[index]?.scrollIntoView({ block: 'nearest' });
+    trigger.setAttribute('aria-activedescendant', `${id}Option${index}`);
   };
-  const onOutside = (e: Event): void => {
-    if (menu && !menu.contains(e.target as Node) && !trigger.contains(e.target as Node)) close();
-  };
-  const choose = (value: string): void => {
-    selectValues.set(id, value);
+  const choose = (index: number): void => {
+    const choice = choices[index];
+    if (choice) selectValues.set(id, choice.value);
     paint();
-    close();
-    trigger.focus();
-  };
-  const highlight = (): void => {
-    menu?.querySelectorAll('.select-item').forEach((n, i) => n.classList.toggle('active', i === active));
-    menu?.querySelectorAll('.select-item')[active]?.scrollIntoView({ block: 'nearest' });
+    closeOpenPopup();
   };
   const open = (): void => {
-    closeOpenSelect?.();
-    menu = el('div', 'select-menu');
+    trigger.focus({ preventScroll: true });
+    const menu = el('div');
+    menu.id = `${id}Menu`;
     menu.setAttribute('role', 'listbox');
-    choices.forEach((c, i) => {
-      const item = el('button', 'select-item');
-      item.type = 'button';
+    menu.setAttribute('aria-labelledby', `${id}Label`);
+    const rows = choices.map((c, i) => {
+      const item = el('div', 'select-item');
+      item.id = `${id}Option${i}`;
       item.setAttribute('role', 'option');
-      item.setAttribute('aria-selected', String(c.value === selectValues.get(id)));
-      item.insertAdjacentHTML('beforeend', CHECK);
-      const txt = el('div', 'txt');
-      txt.append(el('div', 'lbl', c.label));
-      if (c.hint) txt.append(el('div', 'hint', c.hint));
-      item.append(txt);
-      item.addEventListener('click', () => choose(c.value));
-      item.addEventListener('mousemove', () => {
-        active = i;
-        highlight();
-      });
-      menu?.append(item);
+      item.setAttribute('aria-selected', String(i === selectedIndex()));
+      const row = el('div', 'select-row');
+      const meta = el('span', 'select-meta', 'Selected');
+      meta.setAttribute('aria-hidden', 'true');
+      row.append(el('span', '', c.label), meta);
+      item.append(row);
+      if (c.hint) item.append(el('div', 'helper', c.hint));
+      item.addEventListener('mousemove', () => highlight(i));
+      item.addEventListener('click', () => choose(i));
+      return item;
     });
-    document.body.append(menu);
-    // Fixed positioning so the menu is never clipped by the scrolling body; flip up if there is no room below.
-    const r = trigger.getBoundingClientRect();
-    menu.style.left = `${r.left}px`;
-    menu.style.width = `${r.width}px`;
-    const below = window.innerHeight - r.bottom - 8;
-    if (menu.offsetHeight > below && r.top > below) menu.style.bottom = `${window.innerHeight - r.top + 4}px`;
-    else menu.style.top = `${r.bottom + 4}px`;
-    active = Math.max(0, choices.findIndex((c) => c.value === selectValues.get(id)));
-    highlight();
-    trigger.setAttribute('aria-expanded', 'true');
-    closeOpenSelect = close;
-    document.addEventListener('mousedown', onOutside, true);
-    window.addEventListener('resize', close);
+    menu.append(...rows);
+    openPopup(menu, trigger, 'fill', () => {
+      items = [];
+      trigger.removeAttribute('aria-activedescendant');
+    });
+    items = rows;
+    highlight(selectedIndex());
   };
 
-  trigger.addEventListener('click', () => (menu ? close() : open()));
+  trigger.addEventListener('click', () => (isOpen() ? closeOpenPopup() : open()));
   trigger.addEventListener('keydown', (e) => {
-    if (!menu && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
+    const last = choices.length - 1;
+    if (e.key === 'Enter' || e.key === ' ') {
+      // Without this the button's own click would toggle the list a second time.
       e.preventDefault();
-      open();
-    } else if (menu) {
-      if (e.key === 'ArrowDown') active = Math.min(choices.length - 1, active + 1);
-      else if (e.key === 'ArrowUp') active = Math.max(0, active - 1);
-      else if (e.key === 'Enter' || e.key === ' ') choose((choices[active] as SelectOption).value);
-      else if (e.key === 'Escape' || e.key === 'Tab') close();
-      else return;
+      if (e.repeat) return;
+      if (isOpen()) choose(active);
+      else open();
+    } else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
       e.preventDefault();
-      highlight();
+      if (!isOpen()) open();
+      else highlight(e.key === 'ArrowDown' ? Math.min(last, active + 1) : Math.max(0, active - 1));
+    } else if (isOpen() && (e.key === 'Home' || e.key === 'End')) {
+      e.preventDefault();
+      highlight(e.key === 'Home' ? 0 : last);
+    } else if (isOpen() && e.key === 'Escape') {
+      e.preventDefault();
+      closeOpenPopup();
     }
   });
+  // A button fires its click for Space on key-up, so that has to be stopped too.
+  trigger.addEventListener('keyup', (e) => {
+    if (e.key === ' ') e.preventDefault();
+  });
+  // Covers Tab and clicking elsewhere.
+  trigger.addEventListener('blur', () => {
+    if (isOpen()) closeOpenPopup();
+  });
+  // The label only focuses the field. By default it would click the button and open the list.
+  trigger.labels.forEach((label) =>
+    label.addEventListener('click', (e) => {
+      e.preventDefault();
+      trigger.focus();
+    }),
+  );
   paint();
 }
 
@@ -154,7 +206,6 @@ function createSegmented(id: string, choices: SelectOption[], initial: string): 
     const b = el('button', 'seg-btn');
     b.type = 'button';
     b.append(document.createTextNode(c.label), el('small', '', c.hint ?? ''));
-    if (c.badge) b.append(el('span', 'badge', c.badge));
     b.addEventListener('click', () => {
       selectValues.set(id, c.value);
       paint();
@@ -171,7 +222,7 @@ createSegmented(
   [
     { value: '1', label: '1x', hint: 'Smallest' },
     { value: '2', label: '2x', hint: 'Balanced' },
-    { value: '3', label: '3x', hint: 'Sharpest', badge: 'Best' },
+    { value: '3', label: '3x', hint: 'Sharpest' },
   ],
   '3',
 );
@@ -186,10 +237,19 @@ createSelect(
 
 // ---- Collapsible sections ---------------------------------------------------
 
+/** Keeps the section, its button state and the Hide/Show text in step. */
+function setCollapsed(id: string, collapsed: boolean): void {
+  const section = $(id);
+  section.classList.toggle('collapsed', collapsed);
+  section.querySelector('[data-toggle]')?.setAttribute('aria-expanded', String(!collapsed));
+  const action = section.querySelector('.sec-action');
+  if (action) action.textContent = collapsed ? 'Show' : 'Hide';
+}
+
 function applyCollapse(): void {
   const forced = view === 'exporting' ? ['secFrames', 'secOptions'] : view === 'done' || view === 'error' || view === 'cancelled' ? ['secFrames', 'secOptions'] : [];
   for (const id of ['secFrames', 'secOptions', 'secWarnings']) {
-    $(id).classList.toggle('collapsed', forced.includes(id) || userCollapsed.has(id));
+    setCollapsed(id, forced.includes(id) || userCollapsed.has(id));
   }
 }
 
@@ -197,11 +257,11 @@ document.querySelectorAll<HTMLElement>('[data-toggle]').forEach((btn) => {
   btn.addEventListener('click', () => {
     const id = btn.dataset.toggle;
     if (!id) return;
-    if (userCollapsed.has(id)) userCollapsed.delete(id);
-    else userCollapsed.add(id);
-    // A manual click wins over the automatic collapse for that section.
-    if (view !== 'idle') $(id).classList.toggle('collapsed');
-    else applyCollapse();
+    // A manual click wins over the automatic collapse, so remember what the user now sees.
+    const collapsed = !$(id).classList.contains('collapsed');
+    if (collapsed) userCollapsed.add(id);
+    else userCollapsed.delete(id);
+    setCollapsed(id, collapsed);
   });
 });
 
@@ -238,66 +298,100 @@ function reorder(fromId: string | null, toId: string): void {
   renderFrames();
 }
 
-function menuFor(f: FrameInfo): HTMLElement {
-  const menu = el('div', 'menu');
-  const items: Array<[string, () => void]> = [
+function setExcluded(id: string, exclude: boolean): void {
+  if (exclude) excluded.add(id);
+  else excluded.delete(id);
+  renderFrames();
+}
+
+function openRowMenu(f: FrameInfo, trigger: HTMLElement): void {
+  const isExcluded = excluded.has(f.id);
+  const actions: Array<[string, () => void]> = [
     ['Select in Figma', () => post({ type: 'reveal', nodeId: f.id })],
     ['Move to top', () => move(f.id, 'top')],
     ['Move to bottom', () => move(f.id, 'bottom')],
-    [
-      excluded.has(f.id) ? 'Include in export' : 'Exclude from export',
-      () => {
-        if (excluded.has(f.id)) excluded.delete(f.id);
-        else excluded.add(f.id);
-        renderFrames();
-      },
-    ],
+    [isExcluded ? 'Include in export' : 'Exclude from export', () => setExcluded(f.id, !isExcluded)],
   ];
-  for (const [label, action] of items) {
-    const b = el('button', '', label);
-    b.addEventListener('click', (e) => {
-      e.stopPropagation();
-      openMenuId = null;
+  const menu = el('div');
+  menu.setAttribute('role', 'menu');
+  menu.setAttribute('aria-label', `Actions for ${f.name}`);
+  const items = actions.map(([label, action]) => {
+    const item = el('button', 'menu-item', label);
+    item.type = 'button';
+    item.tabIndex = -1;
+    item.setAttribute('role', 'menuitem');
+    item.addEventListener('mousemove', () => item.focus());
+    item.addEventListener('click', () => {
+      closeOpenPopup();
       action();
-      renderFrames();
+      // A moved row can end up out of view; follow it.
+      document.activeElement?.closest('.frame')?.scrollIntoView({ block: 'nearest' });
     });
-    menu.append(b);
-  }
-  return menu;
+    return item;
+  });
+  menu.append(...items);
+  menu.addEventListener('keydown', (e) => {
+    const i = items.indexOf(document.activeElement as HTMLButtonElement);
+    const targets: Record<string, number> = { ArrowDown: (i + 1) % items.length, ArrowUp: (Math.max(i, 0) + items.length - 1) % items.length, Home: 0, End: items.length - 1 };
+    const next = targets[e.key];
+    if (next !== undefined) {
+      e.preventDefault();
+      items[next]?.focus();
+    } else if (e.key === 'Escape') {
+      e.preventDefault();
+      closeOpenPopup();
+    } else if (e.key === 'Tab') {
+      // Focus is back on the trigger before the browser moves it on.
+      closeOpenPopup();
+    } else if (e.key === 'Enter' && e.repeat) {
+      // The Enter that opened the menu is still held down.
+      e.preventDefault();
+    }
+  });
+  openPopup(menu, trigger, 'right');
+  items[0]?.focus({ preventScroll: true });
 }
 
+/** Transparent pixel: an <img> without a source shows the browser's missing-image frame. */
+const BLANK_IMAGE = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
+
 function frameRow(f: FrameInfo): HTMLLIElement {
-  const li = el('li', `frame${excluded.has(f.id) ? ' excluded' : ''}${seen.has(f.id) ? '' : ' enter'}`);
-  seen.add(f.id);
-  li.draggable = true;
-  const thumbUrl = thumbs.get(f.id);
-  const thumb = el('img', 'thumb');
-  if (thumbUrl) thumb.src = thumbUrl;
-  else thumb.alt = '';
-  const info = el('div', 'info');
-  info.append(el('div', 'name', f.name), el('div', 'size', `${f.width} × ${f.height}`));
-  const ratio = el('span', f.is16x9 ? 'ratio' : 'ratio off', f.is16x9 ? '16:9' : ratioLabel(f));
-  const more = el('button', 'more', '⋯');
-  more.title = 'More';
-  more.addEventListener('click', (e) => {
-    e.stopPropagation();
-    openMenuId = openMenuId === f.id ? null : f.id;
-    renderFrames();
-  });
   const included = !excluded.has(f.id);
-  const idx = el('button', 'idx', included ? String(includedFrames().indexOf(f) + 1) : '–');
+  const li = el('li', included ? 'frame' : 'frame excluded');
+  li.dataset.id = f.id;
+  li.draggable = true;
+
+  const slide = included ? String(includedFrames().indexOf(f) + 1) : 'Off';
+  const idx = el('button', 'idx', slide);
   idx.type = 'button';
   idx.title = included ? 'Slide number. Click to exclude from export' : 'Excluded. Click to include';
-  idx.addEventListener('click', (e) => {
-    e.stopPropagation();
-    if (included) excluded.add(f.id);
-    else excluded.delete(f.id);
-    renderFrames();
-  });
+  idx.setAttribute('aria-label', included ? `Slide ${slide}: ${f.name}. Exclude from export` : `Off: ${f.name}. Include in export`);
+  idx.addEventListener('click', () => setExcluded(f.id, included));
+
+  const thumb = el('img', 'thumb');
+  thumb.alt = '';
+  thumb.draggable = false;
+  thumb.src = thumbs.get(f.id) ?? BLANK_IMAGE;
+
+  const info = el('div', 'info');
+  info.append(el('div', 'name', f.name), el('div', 'size', `${f.width} × ${f.height}${included ? '' : ' · Excluded'}`));
   info.title = 'Select in Figma';
   info.addEventListener('click', () => post({ type: 'reveal', nodeId: f.id }));
-  li.append(el('span', 'grip', '⋮⋮'), idx, thumb, info, ratio, more);
-  if (openMenuId === f.id) li.append(menuFor(f));
+
+  const ratio = el('span', f.is16x9 ? 'tag' : 'tag amber', f.is16x9 ? '16:9' : ratioLabel(f));
+
+  const more = el('button', 'more', 'Actions');
+  more.type = 'button';
+  more.setAttribute('aria-haspopup', 'menu');
+  more.setAttribute('aria-expanded', 'false');
+  more.setAttribute('aria-label', `Actions for ${f.name}`);
+  more.addEventListener('click', () => (more.getAttribute('aria-expanded') === 'true' ? closeOpenPopup() : openRowMenu(f, more)));
+  more.addEventListener('keydown', (e) => {
+    // A held Enter must not reopen the menu after an action returns focus here.
+    if (e.key === 'Enter' && e.repeat) e.preventDefault();
+  });
+
+  li.append(idx, thumb, info, ratio, more);
   li.addEventListener('dragstart', () => {
     dragId = f.id;
     li.classList.add('dragging');
@@ -308,7 +402,10 @@ function frameRow(f: FrameInfo): HTMLLIElement {
   });
   li.addEventListener('dragover', (e) => {
     e.preventDefault();
+    if (!dragId || dragId === f.id) return;
     li.classList.add('over');
+    // Dropping on a later row puts the dragged frame after it, so the line goes below.
+    li.classList.toggle('below', frames.findIndex((x) => x.id === dragId) < frames.findIndex((x) => x.id === f.id));
   });
   li.addEventListener('dragleave', () => li.classList.remove('over'));
   li.addEventListener('drop', (e) => {
@@ -327,21 +424,22 @@ function ratioLabel(f: FrameInfo): string {
   return `${r.toFixed(2)}:1`;
 }
 
+const findRow = (id: string): HTMLElement | null => $('frames').querySelector<HTMLElement>(`[data-id="${CSS.escape(id)}"]`);
+
 function renderFrames(): void {
   const list = $('frames');
+  // Rebuilding drops keyboard focus, so note which row control had it (but never steal focus from the canvas).
+  const focused = document.hasFocus() && list.contains(document.activeElement) ? document.activeElement : null;
+  const focusedId = focused?.closest<HTMLElement>('.frame')?.dataset.id;
+  const control = focused?.classList.contains('idx') ? '.idx' : '.more';
   list.textContent = '';
   for (const f of frames) list.append(frameRow(f));
+  if (focusedId) findRow(focusedId)?.querySelector<HTMLElement>(control)?.focus({ preventScroll: true });
   $('count').textContent = String(frames.length);
   $('empty').classList.toggle('hidden', frames.length > 0);
+  $('dragHint').classList.toggle('hidden', frames.length < 2);
   refreshButton();
 }
-
-document.addEventListener('click', () => {
-  if (openMenuId !== null) {
-    openMenuId = null;
-    renderFrames();
-  }
-});
 
 // ---- Primary button --------------------------------------------------------------
 
@@ -360,16 +458,12 @@ function refreshSummary(): void {
   const letterboxed = layoutInfo.custom ? 0 : chosen.filter((f) => !f.is16x9).length;
   host.classList.remove('hidden');
   host.classList.toggle('warn', letterboxed > 0);
-  host.append(el('span', 'dot'));
-  host.append(
-    document.createTextNode(
-      letterboxed > 0
-        ? `${slidesText} · ${letterboxed} not 16:9, will be letterboxed`
-        : layoutInfo.custom
-          ? `${slidesText} · custom slide size ${layoutInfo.widthIn} × ${layoutInfo.heightIn} in`
-          : `${slidesText} · 16:9`,
-    ),
-  );
+  host.textContent =
+    letterboxed > 0
+      ? `${slidesText} · ${letterboxed} not 16:9, will be letterboxed`
+      : layoutInfo.custom
+        ? `${slidesText} · custom slide size ${layoutInfo.widthIn} × ${layoutInfo.heightIn} in`
+        : `${slidesText} · 16:9`;
 }
 
 function refreshButton(): void {
@@ -377,36 +471,59 @@ function refreshButton(): void {
   const btn = $<HTMLButtonElement>('export');
   const n = includedFrames().length;
   btn.disabled = view === 'exporting' || n === 0;
-  btn.textContent = n === 0 ? 'Select a frame to export' : 'Export to .pptx';
+  btn.textContent = view === 'exporting' ? 'Exporting…' : n === 0 ? 'Select a frame to export' : 'Export to .pptx';
 }
 
 // ---- Status panel -----------------------------------------------------------------
 
 function showStatus(node: HTMLElement | null): void {
-  const host = $('status');
-  host.textContent = '';
-  if (node) host.append(node);
-  host.classList.toggle('hidden', node === null);
+  $('status').replaceChildren(...(node ? [node] : []));
+  if (node) scroller.scrollTop = 0;
 }
 
-function stateCard(kind: 'err' | 'cancel' | 'ok', glyph: string, title: string, message: string): HTMLElement {
-  const card = el('div', 'state');
-  card.append(el('div', `icon ${kind}`, glyph), el('h3', kind === 'err' ? 'err' : '', title), el('p', '', message));
+const STATE_LABEL = { ok: 'Done', err: 'Error', cancel: 'Cancelled' };
+
+function stateCard(kind: keyof typeof STATE_LABEL, title: string, message: string): HTMLElement {
+  const card = el('div', 'status-card');
+  const row = el('div', 'status-row');
+  const dismiss = el('button', 'link-btn', 'Dismiss');
+  dismiss.type = 'button';
+  dismiss.addEventListener('click', () => {
+    showStatus(null);
+    setView('idle');
+    const btn = $<HTMLButtonElement>('export');
+    // With no frame to export the button is disabled and cannot take focus.
+    (btn.disabled ? document.querySelector<HTMLElement>('[data-toggle="secFrames"]') : btn)?.focus();
+  });
+  row.append(el('span', `status-label ${kind}`, STATE_LABEL[kind]), dismiss);
+  card.append(row, el('h2', 'status-title', title), el('p', 'status-text', message));
   return card;
 }
 
-function progressView(): { root: HTMLElement; label: HTMLElement; percent: HTMLElement; fill: HTMLElement; sub: HTMLElement } {
-  const root = el('div');
-  const row = el('div', 'progress-row');
-  const label = el('span', '', 'Starting…');
-  const percent = el('span', 'muted', '0%');
-  row.append(label, percent);
+function progressView(): { root: HTMLElement; label: HTMLElement; sub: HTMLElement; set: (percent: number) => void } {
+  const root = el('div', 'status-card');
+  // Otherwise the live region would read out every layer.
+  root.setAttribute('aria-live', 'off');
+  const row = el('div', 'status-row');
+  const label = el('span', 'progress-label', 'Starting…');
+  const percentText = el('span', 'progress-percent');
+  row.append(label, percentText);
   const bar = el('div', 'bar');
+  bar.setAttribute('role', 'progressbar');
+  bar.setAttribute('aria-label', 'Export progress');
+  bar.setAttribute('aria-valuemin', '0');
+  bar.setAttribute('aria-valuemax', '100');
   const fill = el('div');
   bar.append(fill);
-  const sub = el('p', 'progress-sub', 'Exporting layers…');
+  const sub = el('p', 'helper', 'Exporting layers…');
   root.append(row, bar, sub);
-  return { root, label, percent, fill, sub };
+  const set = (percent: number): void => {
+    fill.style.width = `${percent}%`;
+    percentText.textContent = `${percent}%`;
+    bar.setAttribute('aria-valuenow', String(percent));
+  };
+  set(0);
+  return { root, label, sub, set };
 }
 
 let progress: ReturnType<typeof progressView> | null = null;
@@ -420,32 +537,38 @@ function setView(next: View): void {
 
 // ---- Warnings -----------------------------------------------------------------------
 
-const KIND_STYLE: Record<WarningKind, { color: string; glyph: string; label: string }> = {
-  font: { color: 'amber', glyph: '!', label: 'font' },
-  'missing-font': { color: 'amber', glyph: '!', label: 'missing-font' },
-  'gradient-text': { color: 'orange', glyph: '!', label: 'gradient-text' },
-  effects: { color: 'purple', glyph: 'i', label: 'effects' },
-  blend: { color: 'purple', glyph: 'i', label: 'blend' },
-  letterbox: { color: 'blue', glyph: 'i', label: 'letterbox' },
-  size: { color: 'blue', glyph: 'i', label: 'size' },
-  unsupported: { color: 'blue', glyph: 'i', label: 'unsupported' },
-  mask: { color: 'red', glyph: '×', label: 'mask' },
-  skipped: { color: 'red', glyph: '×', label: 'skipped' },
-  clone: { color: 'red', glyph: '!', label: 'clone' },
+const KIND_STYLE: Record<WarningKind, { tone: 'amber' | 'red' | ''; label: string }> = {
+  font: { tone: 'amber', label: 'Font' },
+  'missing-font': { tone: 'amber', label: 'Missing font' },
+  'gradient-text': { tone: 'amber', label: 'Gradient text' },
+  effects: { tone: '', label: 'Effects' },
+  blend: { tone: '', label: 'Blend mode' },
+  letterbox: { tone: '', label: 'Letterboxed' },
+  size: { tone: '', label: 'Large frame' },
+  unsupported: { tone: '', label: 'Unsupported' },
+  mask: { tone: 'red', label: 'Mask' },
+  skipped: { tone: 'red', label: 'Skipped' },
+  clone: { tone: 'red', label: 'Stray layer check' },
 };
 
-function warningCard(w: SlideWarning, frameName: string): HTMLButtonElement {
+function warningCard(w: SlideWarning, frameName: string): HTMLElement {
   const style = KIND_STYLE[w.kind];
-  const btn = el('button', `wcard ${style.color}`);
   const body = el('div', 'wbody');
   const top = el('div', 'wtop');
   const title = w.layerName ?? frameName;
   // Text layers are named after their content, which can be a whole paragraph.
-  top.append(el('span', 'pill', style.label), el('span', 'wtitle', title.length > 40 ? `${title.slice(0, 40)}…` : title));
+  top.append(el('span', `tag ${style.tone}`, style.label), el('span', 'wtitle', title.length > 40 ? `${title.slice(0, 40)}…` : title));
   body.append(top, el('div', 'wmsg', w.message));
-  btn.append(el('span', 'wicon', style.glyph), body, el('span', 'wchev', '›'));
   const nodeId = w.nodeId;
-  if (nodeId) btn.addEventListener('click', () => post({ type: 'reveal', nodeId }));
+  if (!nodeId) {
+    const card = el('div', 'wcard');
+    card.append(body);
+    return card;
+  }
+  const btn = el('button', 'wcard');
+  btn.type = 'button';
+  btn.append(body, el('span', 'change', 'Select'));
+  btn.addEventListener('click', () => post({ type: 'reveal', nodeId }));
   return btn;
 }
 
@@ -463,7 +586,10 @@ function renderWarnings(all: SlideModel[]): void {
   }
   $('warnCount').textContent = total ? String(total) : '';
   $('secWarnings').classList.toggle('hidden', total === 0);
-  if (total > 0) userCollapsed.delete('secWarnings');
+  if (total > 0) {
+    userCollapsed.delete('secWarnings');
+    setCollapsed('secWarnings', false);
+  }
 }
 
 // ---- Opacity baking -----------------------------------------------------------------
@@ -533,13 +659,13 @@ function download(buffer: ArrayBuffer, filename: string): void {
 
 function showError(message: string): void {
   setView('error');
-  showStatus(stateCard('err', '!', 'Failed to build .pptx file.', message));
+  showStatus(stateCard('err', 'Failed to build .pptx file.', message));
 }
 
 async function finish(): Promise<void> {
   if (progress) {
     progress.sub.textContent = 'Building .pptx…';
-    progress.fill.style.width = '100%';
+    progress.set(100);
   }
   await bakeAll(slides);
   const buffer = await buildPptx(layout, slides, images);
@@ -547,12 +673,13 @@ async function finish(): Promise<void> {
   const warnings = slides.reduce((n, s) => n + s.warnings.length, 0);
   setView('done');
   renderWarnings(slides);
-  showStatus(stateCard('ok', '✓', `Exported ${slides.length} slide${slides.length === 1 ? '' : 's'}`, warnings ? `${warnings} warning${warnings === 1 ? '' : 's'} below. Click one to jump to the layer.` : 'No warnings.'));
+  showStatus(stateCard('ok', `Exported ${slides.length} slide${slides.length === 1 ? '' : 's'}`, warnings ? `${warnings} warning${warnings === 1 ? '' : 's'} below. Click one to jump to the layer.` : 'No warnings.'));
 }
 
 function onMessage(msg: MainToUi): void {
   switch (msg.type) {
     case 'selection':
+      closeOpenPopup();
       frames = mergeFrames(msg.frames);
       for (const id of [...excluded]) if (!frames.some((f) => f.id === id)) excluded.delete(id);
       renderFrames();
@@ -565,8 +692,10 @@ function onMessage(msg: MainToUi): void {
     case 'thumb': {
       const old = thumbs.get(msg.id);
       if (old) URL.revokeObjectURL(old);
-      thumbs.set(msg.id, URL.createObjectURL(new Blob([msg.bytes.slice()], { type: 'image/png' })));
-      if (view !== 'exporting') renderFrames();
+      const url = URL.createObjectURL(new Blob([msg.bytes.slice()], { type: 'image/png' }));
+      thumbs.set(msg.id, url);
+      const img = findRow(msg.id)?.querySelector('img');
+      if (img) img.src = url;
       break;
     }
     case 'start':
@@ -577,8 +706,7 @@ function onMessage(msg: MainToUi): void {
     case 'progress': {
       const share = (msg.frameIndex + msg.layerIndex / Math.max(msg.layerCount, 1)) / msg.frameCount;
       if (progress) {
-        progress.fill.style.width = `${Math.min(100, Math.round(share * 100))}%`;
-        progress.percent.textContent = `${Math.min(100, Math.round(share * 100))}%`;
+        progress.set(Math.min(100, Math.round(share * 100)));
         progress.label.textContent = `Frame ${msg.frameIndex + 1}/${msg.frameCount}: ${msg.frameName}, layer ${msg.layerIndex}/${msg.layerCount}`;
       }
       break;
@@ -592,7 +720,7 @@ function onMessage(msg: MainToUi): void {
       break;
     case 'cancelled':
       setView('cancelled');
-      showStatus(stateCard('cancel', '×', 'Export cancelled.', 'The export process was stopped.'));
+      showStatus(stateCard('cancel', 'Export cancelled.', 'The export process was stopped.'));
       break;
     case 'error':
       showError(msg.message);
@@ -613,6 +741,7 @@ window.onmessage = (e: MessageEvent<{ pluginMessage?: MainToUi }>): void => {
 };
 
 $('export').addEventListener('click', () => {
+  closeOpenPopup();
   progress = progressView();
   showStatus(progress.root);
   $('secWarnings').classList.add('hidden');
