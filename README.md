@@ -6,9 +6,7 @@ A collection of Figma plugins built for design workflow.
 
 | Plugin | Description |
 |--------|-------------|
-| **CardGlow** | Turns frames into glossy gradient cards (layered gradients, glows, sparkle, glass pills) from one colour, with 24 styles and sample content (React + TypeScript) |
 | **DocSync** | Exports selected frames to one editable Word document (`.docx`) that also opens in Google Docs, with real paragraphs, headings, lists and tables (TypeScript + docx) |
-| **Gradify** | Adds a soft blurred-blob gradient behind selected frames from one colour you pick, with 128 styles, moods, adjustments and ◀ ▶ browsing (React + TypeScript) |
 | **LiveSVG** | Exports selected layers as SVG with live, editable text (not outlines) that Illustrator opens with the right fonts, so you can save as `.ai` |
 | **PDFMerge** | Merges selected frames into one multi-page PDF, with reorderable pages and a custom file name (TypeScript + pdf-lib) |
 | **PSD2Fig** | Imports a `.psd` as editable Figma layers: live text, vector shapes, groups, effects and masks, with smart objects converted to native shapes (TypeScript + ag-psd) |
@@ -21,17 +19,17 @@ A collection of Figma plugins built for design workflow.
 
 ## Previews
 
-| Gradify | ShadesMaker | SlideSync |
-|:-------:|:-----------:|:---------:|
-| <img src="Gradify/image.png" width="260" alt="Gradify"> | <img src="ShadesMaker/shadesMacker.png" width="260" alt="ShadesMaker"> | <img src="SlideSync/image.png" width="260" alt="SlideSync"> |
+| ShadesMaker | SlideSync | Slugify |
+|:-:|:-:|:-:|
+| <img src="ShadesMaker/shadesMacker.png" width="260" alt="ShadesMaker"> | <img src="SlideSync/image.png" width="260" alt="SlideSync"> | <img src="Slugify/slugify.png" width="260" alt="Slugify"> |
 
-| Slugify | Squeezr | TypeMacker |
-|:-------:|:-------:|:----------:|
-| <img src="Slugify/slugify.png" width="260" alt="Slugify"> | <img src="Squeezr/image.png" width="260" alt="Squeezr"> | <img src="TypeMacker/image.png" width="260" alt="TypeMacker"> |
+| Squeezr | TypeMacker | TypeShift |
+|:-:|:-:|:-:|
+| <img src="Squeezr/image.png" width="260" alt="Squeezr"> | <img src="TypeMacker/image.png" width="260" alt="TypeMacker"> | <img src="TypeShift/image.png" width="260" alt="TypeShift"> |
 
-| TypeShift | PSD2Fig | PDFMerge |
-|:---------:|:-------:|:--------:|
-| <img src="TypeShift/image.png" width="260" alt="TypeShift"> | <img src="PSD2Fig/image.png" width="260" alt="PSD2Fig"> | <img src="PDFMerge/image.png" width="260" alt="PDFMerge"> |
+| PSD2Fig | PDFMerge |  |
+|:-:|:-:|:-:|
+| <img src="PSD2Fig/image.png" width="260" alt="PSD2Fig"> | <img src="PDFMerge/image.png" width="260" alt="PDFMerge"> |  |
 
 ## Usage
 
@@ -39,4 +37,4 @@ A collection of Figma plugins built for design workflow.
 2. Select the `manifest.json` inside any plugin folder
 3. Run the plugin from the Plugins menu
 
-CardGlow, DocSync, Gradify, PDFMerge and SlideSync must be built first (`npm install && npm run build` inside the plugin folder); see [CardGlow/README.md](CardGlow/README.md), [DocSync/README.md](DocSync/README.md), [Gradify/README.md](Gradify/README.md) and [SlideSync/README.md](SlideSync/README.md).
+DocSync, PDFMerge and SlideSync must be built first (`npm install && npm run build` inside the plugin folder); see [DocSync/README.md](DocSync/README.md) and [SlideSync/README.md](SlideSync/README.md).
