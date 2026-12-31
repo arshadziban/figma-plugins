@@ -26,13 +26,13 @@ There is no build step. `code.js` and `ui.html` are loaded by Figma as they are.
 ## Usage
 
 1. Type or paste text into **Input Text**. The slug appears under **Slug Result** as you type.
-2. Choose a separator from the menu next to **Slug Result**. The result updates immediately.
+2. Choose a separator from the **Separator** menu below **Input Text**. The result updates immediately.
 3. Select one or more layers on the canvas.
 4. Click **Apply to Selection**, or click **Copy** to copy the slug to the clipboard.
 
 **Clear** empties the input and the result. **Apply to Selection** stays disabled until the result contains at least one character.
 
-A status message below the result confirms how many layers were changed, or explains why nothing was applied.
+A status message above the **Apply to Selection** button confirms how many layers were changed, or explains why nothing was applied.
 
 ## Slug Rules
 

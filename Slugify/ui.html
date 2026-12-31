@@ -3,420 +3,326 @@
 <head>
   <meta charset="UTF-8" />
   <style>
-    * { box-sizing: border-box; margin: 0; padding: 0; }
-
+    /* Figma injects --figma-color-* when the UI is shown with themeColors: true,
+       so the plugin follows the editor's light or dark theme. Fallbacks match the light design. */
     :root {
-      --bg:        #0b0e12;
-      --surface:   #12161c;
-      --surface-2: #171c23;
-      --border:    #232a34;
-      --border-hi: #313a48;
-      --mint:      #6ee7b7;
-      --mint-dim:  #34d399;
-      --teal-a:    #14b8a6;
-      --teal-b:    #0d9488;
-      --red:       #f87171;
-      --text:      #eef1f5;
-      --muted:     #7c8798;
-      --label:     #c6cedb;
+      --bg: var(--figma-color-bg, #ffffff);
+      --bg-2: var(--figma-color-bg-secondary, #f7f8fa);
+      --bg-hover: var(--figma-color-bg-hover, #f1f3f6);
+      --text: var(--figma-color-text, #111827);
+      --text-2: var(--figma-color-text-secondary, #6b7280);
+      --border: var(--figma-color-border, #e5e7eb);
+      --border-strong: var(--figma-color-border-strong, #cbd1d9);
+      --focus: var(--figma-color-border-selected, #1a6dff);
+      --brand: var(--figma-color-bg-brand, #1a6dff);
+      --brand-hover: var(--figma-color-bg-brand-hover, #0f5bdb);
+      --brand-soft: color-mix(in srgb, var(--brand) 14%, transparent);
+      --on-brand: var(--figma-color-text-onbrand, #ffffff);
+      --shadow: 0 8px 24px rgba(17,24,39,0.14), 0 0 0 1px rgba(17,24,39,0.06);
+      --radius-card: 8px;
+      --radius: 6px;
     }
 
-    html, body {
-      height: auto;
-    }
-
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body { height: 100%; width: 100%; }
     body {
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, sans-serif;
       background: var(--bg);
       color: var(--text);
+      font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      font-size: 12px;
+      line-height: 16px;
       display: flex;
       flex-direction: column;
+      overflow: hidden;
+      -webkit-font-smoothing: antialiased;
     }
+    button { font: inherit; color: inherit; }
+    button:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 
     /* ── Header ── */
-    .header {
-      display: flex;
-      align-items: flex-start;
-      gap: 12px;
-      padding: 18px 16px 16px;
+    .header { flex-shrink: 0; padding: 12px 16px; }
+    .title { font-size: 15px; line-height: 20px; font-weight: 600; letter-spacing: -0.01em; }
+    .subtitle { margin-top: 4px; color: var(--text-2); }
+
+    /* ── Main scroll area ── */
+    .main {
+      flex: 1; min-height: 0; overflow-x: hidden; overflow-y: auto; padding: 0 16px 16px;
+      display: flex; flex-direction: column; gap: 12px;
+      scrollbar-width: thin; scrollbar-color: var(--border-strong) transparent;
     }
-
-    .header-icon {
-      width: 40px;
-      height: 40px;
-      background: linear-gradient(135deg, var(--teal-a) 0%, var(--teal-b) 100%);
-      border-radius: 11px;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      flex-shrink: 0;
-      color: #0b0e12;
+    .card { min-width: 0; padding: 12px; border: 1px solid var(--border); border-radius: var(--radius-card); background: var(--bg-2); flex-shrink: 0; }
+    .label-row { display: flex; align-items: center; justify-content: space-between; margin-bottom: 4px; }
+    .label { display: block; font-size: 12px; line-height: 16px; font-weight: 600; white-space: nowrap; }
+    .link-btn {
+      border: none; border-radius: 4px; background: transparent; color: var(--text-2);
+      font-size: 12px; font-weight: 500; cursor: pointer; padding: 0 4px; margin-right: -4px;
     }
+    .link-btn:hover { color: var(--text); text-decoration: underline; }
+    .link-btn[hidden] { display: none; }
+    .field { margin-top: 12px; }
+    .helper { flex-shrink: 0; font-size: 11px; color: var(--text-2); }
 
-    .header-text { flex: 1; min-width: 0; }
-
-    .header-title {
-      font-size: 19px;
-      font-weight: 700;
-      color: var(--text);
-      letter-spacing: -0.2px;
+    /* ── Inputs ── */
+    .input {
+      position: relative; display: flex; align-items: center;
+      height: 32px; border-radius: var(--radius);
+      background: var(--bg); border: 1px solid var(--border);
+      transition: border-color 0.1s, box-shadow 0.1s;
     }
-
-    .header-sub {
-      font-size: 12.5px;
-      color: var(--muted);
-      margin-top: 3px;
-      line-height: 1.4;
+    .input:hover { border-color: var(--border-strong); }
+    .input:focus-within { border-color: var(--focus); box-shadow: 0 0 0 3px var(--brand-soft); }
+    .input input {
+      flex: 1; min-width: 0; width: 100%; height: 100%; text-overflow: ellipsis;
+      background: transparent; border: none; border-radius: inherit; outline: none;
+      color: var(--text); font: inherit;
+      padding: 0 8px;
     }
-
-    /* ── Body ── */
-    .body {
-      padding: 0 16px 16px;
-      display: flex;
-      flex-direction: column;
-      gap: 16px;
-    }
-
-    /* ── Field group ── */
-    .field { display: flex; flex-direction: column; gap: 8px; }
-
-    .field-row {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-    }
-
-    .field-label {
-      font-size: 13px;
-      font-weight: 600;
-      color: var(--label);
-    }
-
-    .live-badge {
-      display: flex;
-      align-items: center;
-      gap: 5px;
-      font-size: 11.5px;
-      color: var(--muted);
-      font-weight: 500;
-    }
-
-    .live-dot {
-      width: 6px;
-      height: 6px;
-      border-radius: 50%;
-      background: var(--mint-dim);
-      box-shadow: 0 0 6px rgba(52, 211, 153, 0.7);
-    }
-
-    .input-wrap { position: relative; }
-
-    input[type="text"] {
-      width: 100%;
-      padding: 11px 36px 11px 13px;
-      border: 1.5px solid var(--border);
-      border-radius: 10px;
-      background: var(--surface);
-      color: var(--text);
-      font-size: 13.5px;
-      font-family: inherit;
-      outline: none;
-      transition: border-color 0.15s, box-shadow 0.15s;
-    }
-
-    input[type="text"]::placeholder { color: var(--muted); }
-
-    input[type="text"]:focus {
-      border-color: var(--mint-dim);
-      box-shadow: 0 0 0 3px rgba(52, 211, 153, 0.15);
-    }
-
-    .input-clear {
-      position: absolute;
-      right: 8px;
-      top: 50%;
-      transform: translateY(-50%);
-      width: 20px;
-      height: 20px;
-      border-radius: 50%;
-      background: var(--border-hi);
-      border: none;
-      color: var(--muted);
-      display: none;
-      align-items: center;
-      justify-content: center;
-      cursor: pointer;
-    }
-
-    .input-clear.show { display: flex; }
-    .input-clear:hover { color: var(--text); }
+    .input input::placeholder { color: var(--text-2); }
+    .change { position: absolute; right: 12px; pointer-events: none; font-weight: 500; color: var(--text-2); }
 
     /* ── Separator dropdown ── */
-    .sep-select {
-      position: relative;
+    .select { position: relative; }
+    .input .select-trigger {
+      flex: 1; min-width: 0; width: 100%; height: 100%;
+      background: transparent; border: none; border-radius: inherit; outline: none;
+      padding: 0 64px 0 8px; text-align: left; cursor: pointer;
     }
-
-    .sep-select select {
-      appearance: none;
-      -webkit-appearance: none;
-      background: var(--surface-2);
-      border: 1px solid var(--border);
-      color: var(--label);
-      font-size: 11.5px;
-      font-weight: 500;
-      font-family: inherit;
-      padding: 5px 24px 5px 10px;
-      border-radius: 7px;
-      cursor: pointer;
-      outline: none;
+    .select-menu {
+      position: absolute; top: calc(100% + 4px); left: 0; right: 0; z-index: 40; padding: 4px;
+      background: var(--bg); border: 1px solid var(--border); border-radius: var(--radius-card); box-shadow: var(--shadow);
     }
-
-    .sep-select svg {
-      position: absolute;
-      right: 7px;
-      top: 50%;
-      transform: translateY(-50%);
-      pointer-events: none;
-      color: var(--muted);
+    .option {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      height: 32px; padding: 0 8px; border-radius: var(--radius); cursor: default;
     }
+    .option.active { background: var(--brand-soft); }
+    .option[aria-selected="true"] .option-name { font-weight: 600; }
+    .option-meta { display: none; font-size: 11px; color: var(--text-2); }
+    .option[aria-selected="true"] .option-meta { display: block; }
+    .option.active .option-meta { color: var(--text); }
 
-    /* ── Output card ── */
-    .output-card {
-      background: var(--surface);
-      border: 1.5px solid var(--border);
-      border-radius: 10px;
-      padding: 13px 14px;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 10px;
-      min-height: 44px;
-      transition: border-color 0.2s;
+    /* ── Result ── */
+    .result-row { display: flex; align-items: flex-start; gap: 12px; }
+    .output {
+      flex: 1; min-width: 0; padding: 4px 0;
+      font-family: "SF Mono", Menlo, Consolas, monospace; font-size: 13px; line-height: 20px;
+      overflow-wrap: anywhere; user-select: text; -webkit-user-select: text;
     }
-
-    .output-card.has-value { border-color: rgba(52, 211, 153, 0.35); background: rgba(52, 211, 153, 0.06); }
-
-    .output-slug {
-      font-family: 'SF Mono', 'Fira Code', 'Cascadia Code', Menlo, monospace;
-      font-size: 14px;
-      font-weight: 600;
-      color: var(--mint);
-      word-break: break-all;
-      flex: 1;
-      letter-spacing: 0.1px;
+    .output.empty { font-family: inherit; font-size: 12px; color: var(--text-2); }
+    .btn-small {
+      flex-shrink: 0; height: 28px; padding: 0 12px; border-radius: var(--radius);
+      border: 1px solid var(--border-strong); background: var(--bg); color: var(--text);
+      font-size: 12px; font-weight: 500; cursor: pointer;
     }
+    .btn-small:hover:not(:disabled) { background: var(--bg-hover); }
+    .btn-small:disabled { background: transparent; border-color: var(--border); color: var(--text-2); cursor: default; }
 
-    .output-slug.empty { color: var(--muted); font-family: inherit; font-size: 12.5px; font-weight: 400; }
-
-    .copy-inline {
-      flex-shrink: 0;
-      display: flex;
-      align-items: center;
-      gap: 5px;
-      background: var(--surface-2);
-      border: 1px solid var(--border);
-      border-radius: 7px;
-      color: var(--label);
-      font-size: 11.5px;
-      font-weight: 600;
-      padding: 6px 10px;
-      cursor: pointer;
-      font-family: inherit;
-      transition: border-color 0.15s, color 0.15s;
-      white-space: nowrap;
+    /* ── Footer ── */
+    .footer { flex-shrink: 0; padding: 12px 16px; border-top: 1px solid var(--border); background: var(--bg); }
+    .btn {
+      width: 100%; height: 40px; border-radius: var(--radius); border: 1px solid transparent;
+      background: var(--brand); color: var(--on-brand); font-size: 13px; font-weight: 600; cursor: pointer;
     }
+    .btn:hover:not(:disabled) { background: var(--brand-hover); }
+    .btn:disabled { background: var(--bg-2); border-color: var(--border); color: var(--text-2); cursor: default; }
 
-    .copy-inline:hover { border-color: var(--border-hi); color: var(--text); }
-    .copy-inline:active { transform: scale(0.96); }
-
-    /* ── Status ── */
-    .status-text {
-      font-size: 11.5px;
-      font-weight: 500;
-      min-height: 0;
-      max-height: 0;
-      overflow: hidden;
-      transition: max-height 0.2s;
+    /* ── Toast ── */
+    .toast {
+      position: fixed; left: 16px; right: 16px; bottom: 76px; z-index: 30;
+      display: flex; align-items: flex-start; gap: 8px;
+      padding: 12px; border-radius: var(--radius); border-left: 4px solid transparent;
+      background: #1e1e1e; color: #ffffff; box-shadow: var(--shadow);
+      opacity: 0; visibility: hidden; transform: translateY(4px);
+      transition: opacity 0.15s, transform 0.15s, visibility 0s 0.15s;
     }
-
-    .status-text.show { max-height: 30px; }
-    .status-text.ok  { color: var(--mint-dim); }
-    .status-text.err { color: var(--red); }
-
-    /* ── Footer buttons ── */
-    .footer {
-      display: flex;
-      gap: 8px;
+    .toast.show { opacity: 1; visibility: visible; transform: none; transition-delay: 0s; }
+    .toast.success { border-left-color: #14ae5c; }
+    .toast.error { border-left-color: #f24822; }
+    .toast-label { flex-shrink: 0; font-weight: 600; }
+    .toast-text {
+      flex: 1; min-width: 0; max-height: 96px; overflow-y: auto; overflow-wrap: anywhere;
+      scrollbar-width: thin; scrollbar-color: rgba(255,255,255,0.4) transparent;
     }
-
-    button.btn {
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      gap: 7px;
-      padding: 12px 14px;
-      border-radius: 10px;
-      border: none;
-      font-size: 13px;
-      font-weight: 700;
-      font-family: inherit;
-      cursor: pointer;
-      transition: opacity 0.15s, transform 0.1s, filter 0.15s;
-      letter-spacing: 0.1px;
-    }
-
-    button.btn:active { transform: scale(0.98); }
-
-    .btn-primary {
-      flex: 1.6;
-      background: var(--mint);
-      color: #06231a;
-    }
-
-    .btn-primary:hover:not(:disabled) { filter: brightness(1.08); }
-    .btn-primary:disabled { opacity: 0.35; cursor: not-allowed; }
-
-    .btn-ghost {
-      flex: 1;
-      background: var(--surface);
-      color: var(--label);
-      border: 1.5px solid var(--border);
-    }
-
-    .btn-ghost:hover { border-color: var(--border-hi); color: var(--text); }
-
-    /* ── Separator ── */
-    .sep {
-      height: 1px;
-      background: var(--border);
-    }
-
-    /* ── Info panel ── */
-    .info-panel {
-      display: flex;
-      gap: 10px;
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: 10px;
-      padding: 12px 13px;
-    }
-
-    .info-panel svg { flex-shrink: 0; color: var(--muted); margin-top: 1px; }
-
-    .info-title {
-      font-size: 12.5px;
-      font-weight: 700;
-      color: var(--label);
-      margin-bottom: 3px;
-    }
-
-    .info-desc {
-      font-size: 11.5px;
-      color: var(--muted);
-      line-height: 1.5;
-    }
+    .toast .link-btn { flex-shrink: 0; color: rgba(255,255,255,0.8); }
+    .toast .link-btn:hover { color: #ffffff; }
   </style>
 </head>
 <body>
 
   <!-- Header -->
   <div class="header">
-    <div class="header-icon">
-      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"></path><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"></path></svg>
-    </div>
-    <div class="header-text">
-      <div class="header-title">Slugify</div>
-      <div class="header-sub">Convert text to clean slugs and apply to selected layers or text.</div>
-    </div>
+    <h1 class="title">Slugify</h1>
+    <p class="subtitle">Convert text to clean slugs and apply to selected layers or text.</p>
   </div>
 
-  <!-- Body -->
-  <div class="body">
+  <div class="main">
 
-    <div class="field">
-      <div class="field-row">
-        <span class="field-label">Input Text</span>
-        <span class="live-badge"><span class="live-dot"></span>Live preview</span>
+    <!-- Input -->
+    <div class="card">
+      <div class="label-row">
+        <label class="label" for="input">Input Text</label>
+        <button type="button" class="link-btn" id="btn-clear" hidden>Clear</button>
       </div>
-      <div class="input-wrap">
+      <div class="input">
         <input type="text" id="input" placeholder="Type or paste your text here…" autocomplete="off" spellcheck="false" />
-        <button class="input-clear" id="btn-input-clear" title="Clear input">
-          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
-        </button>
+      </div>
+
+      <div class="field">
+        <div class="label-row"><label class="label" for="separator">Separator</label></div>
+        <div class="select">
+          <div class="input">
+            <button type="button" class="select-trigger" id="separator" value="-" role="combobox"
+                    aria-haspopup="listbox" aria-expanded="false" aria-controls="separator-menu">Hyphen (-)</button>
+            <span class="change" aria-hidden="true">Change</span>
+          </div>
+          <div class="select-menu" id="separator-menu" role="listbox" aria-label="Separator" hidden>
+            <div class="option" role="option" id="separator-option-0" data-value="_" aria-selected="false">
+              <span class="option-name">Underscore (_)</span>
+              <span class="option-meta" aria-hidden="true">Selected</span>
+            </div>
+            <div class="option" role="option" id="separator-option-1" data-value="-" aria-selected="true">
+              <span class="option-name">Hyphen (-)</span>
+              <span class="option-meta" aria-hidden="true">Selected</span>
+            </div>
+            <div class="option" role="option" id="separator-option-2" data-value="." aria-selected="false">
+              <span class="option-name">Dot (.)</span>
+              <span class="option-meta" aria-hidden="true">Selected</span>
+            </div>
+          </div>
+        </div>
       </div>
     </div>
 
-    <div class="field">
-      <div class="field-row">
-        <span class="field-label">Slug Result</span>
-        <label class="sep-select">
-          <select id="separator">
-            <option value="_">Underscore (_)</option>
-            <option value="-" selected>Hyphen (-)</option>
-            <option value=".">Dot (.)</option>
-          </select>
-          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"></polyline></svg>
-        </label>
-      </div>
-      <div class="output-card" id="output-card">
-        <span class="output-slug empty" id="output">type something above…</span>
-        <button class="copy-inline" id="btn-copy">
-          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>
-          Copy
-        </button>
+    <!-- Result -->
+    <div class="card" id="output-card">
+      <div class="label-row"><div class="label">Slug Result</div></div>
+      <div class="result-row">
+        <div class="output empty" id="output" aria-live="polite">Your slug appears here.</div>
+        <button type="button" class="btn-small" id="btn-copy" aria-label="Copy slug" disabled>Copy</button>
       </div>
     </div>
 
-    <span class="status-text" id="status-text"></span>
+    <p class="helper">If text layers are selected, the slug will replace their text content. Otherwise, it will rename the selected layers.</p>
+  </div>
 
-    <div class="footer">
-      <button class="btn btn-primary" id="btn-apply" disabled>
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><line x1="7" y1="17" x2="17" y2="7"></line><polyline points="7 7 17 7 17 17"></polyline></svg>
-        Apply to Selection
-      </button>
-      <button class="btn btn-ghost" id="btn-clear">
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="1 4 1 10 7 10"></polyline><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"></path></svg>
-        Clear
-      </button>
-    </div>
+  <!-- Footer -->
+  <div class="footer">
+    <button type="button" class="btn" id="btn-apply" disabled>Apply to Selection</button>
+  </div>
 
-    <div class="sep"></div>
-
-    <div class="info-panel" id="info-panel">
-      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="16" x2="12" y2="12"></line><line x1="12" y1="8" x2="12.01" y2="8"></line></svg>
-      <div>
-        <div class="info-title">What happens?</div>
-        <div class="info-desc">If text layers are selected, the slug will replace their text content. Otherwise, it will rename the selected layers.</div>
-      </div>
-    </div>
-
+  <div class="toast" id="toast" role="status">
+    <span class="toast-label" id="toast-label"></span>
+    <div class="toast-text" id="toast-text"></div>
+    <button type="button" class="link-btn" id="toast-close">Dismiss</button>
   </div>
 
   <script>
     var inputEl      = document.getElementById("input");
-    var inputClearEl = document.getElementById("btn-input-clear");
-    var outputEl     = document.getElementById("output");
-    var outputCard   = document.getElementById("output-card");
-    var statusText   = document.getElementById("status-text");
-    var btnApply     = document.getElementById("btn-apply");
+    var btnClear     = document.getElementById("btn-clear");
     var separatorEl  = document.getElementById("separator");
+    var menuEl       = document.getElementById("separator-menu");
+    var optionEls    = menuEl.querySelectorAll(".option");
+    var outputEl     = document.getElementById("output");
+    var btnCopy      = document.getElementById("btn-copy");
+    var btnApply     = document.getElementById("btn-apply");
+    var toast        = document.getElementById("toast");
+    var toastLabel   = document.getElementById("toast-label");
+    var toastText    = document.getElementById("toast-text");
     var currentSlug  = "";
 
     function sendSlugify() {
       parent.postMessage({ pluginMessage: { type: "slugify", text: inputEl.value, separator: separatorEl.value } }, "*");
-      inputClearEl.classList.toggle("show", inputEl.value.length > 0);
+      btnClear.hidden = inputEl.value.length === 0;
     }
 
     inputEl.addEventListener("input", sendSlugify);
-    separatorEl.addEventListener("change", sendSlugify);
 
-    inputClearEl.addEventListener("click", function () {
-      inputEl.value = "";
-      inputEl.focus();
+    // Separator dropdown. Focus always stays on the trigger; the highlighted row is only marked.
+    var activeIndex = -1;
+
+    function setActiveOption(index) {
+      activeIndex = index;
+      for (var i = 0; i < optionEls.length; i++) optionEls[i].classList.toggle("active", i === index);
+      if (index < 0) separatorEl.removeAttribute("aria-activedescendant");
+      else separatorEl.setAttribute("aria-activedescendant", optionEls[index].id);
+    }
+
+    function openMenu() {
+      menuEl.hidden = false;
+      separatorEl.setAttribute("aria-expanded", "true");
+      separatorEl.focus();
+      for (var i = 0; i < optionEls.length; i++) {
+        if (optionEls[i].getAttribute("data-value") === separatorEl.value) setActiveOption(i);
+      }
+    }
+
+    function closeMenu() {
+      menuEl.hidden = true;
+      separatorEl.setAttribute("aria-expanded", "false");
+      setActiveOption(-1);
+    }
+
+    function chooseOption(index) {
+      var value = optionEls[index].getAttribute("data-value");
+      closeMenu();
+      if (value === separatorEl.value) return;
+      separatorEl.value = value;
+      separatorEl.textContent = optionEls[index].querySelector(".option-name").textContent;
+      for (var i = 0; i < optionEls.length; i++) {
+        optionEls[i].setAttribute("aria-selected", i === index ? "true" : "false");
+      }
       sendSlugify();
+    }
+
+    separatorEl.addEventListener("click", function () {
+      if (menuEl.hidden) openMenu(); else closeMenu();
     });
 
-    document.getElementById("btn-copy").addEventListener("click", function () {
+    separatorEl.addEventListener("keydown", function (e) {
+      var isOpen = !menuEl.hidden;
+      var last = optionEls.length - 1;
+
+      if (e.key === "Enter" || e.key === " ") {
+        // Without this the button's own click would toggle the menu a second time.
+        e.preventDefault();
+        if (e.repeat) return;
+        if (isOpen) chooseOption(activeIndex); else openMenu();
+      } else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+        e.preventDefault();
+        if (!isOpen) openMenu();
+        else setActiveOption(e.key === "ArrowDown" ? Math.min(activeIndex + 1, last) : Math.max(activeIndex - 1, 0));
+      } else if (isOpen && (e.key === "Home" || e.key === "End")) {
+        e.preventDefault();
+        setActiveOption(e.key === "Home" ? 0 : last);
+      } else if (isOpen && e.key === "Escape") {
+        e.preventDefault();
+        closeMenu();
+      }
+    });
+
+    // A button fires its click for Space on keyup, so that has to be stopped too.
+    separatorEl.addEventListener("keyup", function (e) {
+      if (e.key === " ") e.preventDefault();
+    });
+
+    // Covers clicking elsewhere, Tab and clicking the Figma canvas.
+    separatorEl.addEventListener("blur", closeMenu);
+
+    // Keep focus on the trigger, otherwise blur closes the menu before the click lands.
+    menuEl.addEventListener("mousedown", function (e) { e.preventDefault(); });
+
+    optionEls.forEach(function (option, index) {
+      option.addEventListener("mousemove", function () { setActiveOption(index); });
+      option.addEventListener("click", function () { chooseOption(index); });
+    });
+
+    // The label only focuses the field. By default it would click the button and open the menu.
+    document.querySelector('label[for="separator"]').addEventListener("click", function (e) {
+      e.preventDefault();
+      separatorEl.focus();
+    });
+
+    btnCopy.addEventListener("click", function () {
       if (!currentSlug) return;
       var ta = document.createElement("textarea");
       ta.value = currentSlug;
@@ -426,7 +332,9 @@
       ta.select();
       document.execCommand("copy");
       document.body.removeChild(ta);
-      showStatus("Copied to clipboard!", "ok");
+      // Removing the textarea drops focus, so put it back on the button.
+      btnCopy.focus();
+      showStatus("Copied to clipboard.", "success");
     });
 
     btnApply.addEventListener("click", function () {
@@ -434,7 +342,7 @@
       parent.postMessage({ pluginMessage: { type: "apply", slug: currentSlug } }, "*");
     });
 
-    document.getElementById("btn-clear").addEventListener("click", function () {
+    btnClear.addEventListener("click", function () {
       inputEl.value = "";
       inputEl.focus();
       sendSlugify();
@@ -449,32 +357,37 @@
         currentSlug = msg.slug;
         if (msg.slug) {
           outputEl.textContent = msg.slug;
-          outputEl.classList.remove("empty");
-          outputCard.classList.add("has-value");
-          btnApply.disabled = false;
         } else {
-          outputEl.textContent = "type something above…";
-          outputEl.classList.add("empty");
-          outputCard.classList.remove("has-value");
-          btnApply.disabled = true;
+          outputEl.textContent = inputEl.value.trim()
+            ? "No usable characters. Use a-z or 0-9."
+            : "Your slug appears here.";
         }
+        outputEl.classList.toggle("empty", !msg.slug);
+        btnCopy.disabled = !msg.slug;
+        btnApply.disabled = !msg.slug;
       }
 
-      if (msg.type === "success") showStatus(msg.text, "ok");
-      if (msg.type === "error")   showStatus(msg.text, "err");
+      if (msg.type === "success") showStatus(msg.text, "success");
+      if (msg.type === "error")   showStatus(msg.text, "error");
     };
 
+    // Success messages hide themselves. Errors stay until dismissed, cleared or replaced.
     var statusTimer;
-    function showStatus(text, cls) {
-      statusText.textContent = text;
-      statusText.className = "status-text show " + cls;
+    function showStatus(text, kind) {
       clearTimeout(statusTimer);
-      statusTimer = setTimeout(clearStatus, 3000);
+      toast.className = "toast show " + kind;
+      toastLabel.textContent = kind === "error" ? "Error" : "Done";
+      toastText.textContent = text;
+      toastText.scrollTop = 0;
+      if (kind === "success") statusTimer = setTimeout(clearStatus, 4000);
     }
 
     function clearStatus() {
-      statusText.className = "status-text";
+      clearTimeout(statusTimer);
+      toast.classList.remove("show");
     }
+
+    document.getElementById("toast-close").addEventListener("click", clearStatus);
 
     inputEl.focus();
   </script>

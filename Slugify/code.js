@@ -1,4 +1,4 @@
-figma.showUI(__html__, { width: 360, height: 480, title: "Slugify" });
+figma.showUI(__html__, { width: 360, height: 480, title: "Slugify", themeColors: true });
 
 figma.ui.onmessage = function (msg) {
   if (msg.type === "slugify") {
