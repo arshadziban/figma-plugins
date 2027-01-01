@@ -2,465 +2,968 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>Shades Maker</title>
 <style>
-  html { height: 100%; }
+  /* Figma injects --figma-color-* and .figma-light / .figma-dark when shown
+     with themeColors: true. Fallbacks match Figma's light and dark themes. */
   :root {
-    --bg-main: #18181A;
-    --card-bg: rgba(255,255,255,0.04);
-    --card-border: rgba(255,255,255,0.07);
-    --text-primary: #FFFFFF;
-    --text-secondary: #9A9A9A;
-    --text-tertiary: #60605E;
-    --accent: #4DE6AA;
-    --accent-dark: #0D1F17;
+    --bg: var(--figma-color-bg, #ffffff);
+    --bg-2: var(--figma-color-bg-secondary, #f7f8fa);
+    --bg-3: var(--figma-color-bg-tertiary, #eef0f4);
+    --bg-hover: var(--figma-color-bg-hover, #f1f3f6);
+    --text: var(--figma-color-text, #111827);
+    --text-2: var(--figma-color-text-secondary, #6b7280);
+    --text-3: var(--figma-color-text-tertiary, #8c8c8c);
+    --border: var(--figma-color-border, #e5e7eb);
+    --border-strong: var(--figma-color-border-strong, #cbd1d9);
+    --focus: var(--figma-color-border-selected, #0d99ff);
+    --brand: var(--figma-color-bg-brand, #0d99ff);
+    --brand-hover: var(--figma-color-bg-brand-hover, #007be5);
+    --brand-soft: color-mix(in srgb, var(--brand) 14%, transparent);
+    --on-brand: var(--figma-color-text-onbrand, #ffffff);
+    --success-bg: var(--figma-color-bg-success-tertiary, #e6f6ec);
+    --success-text: var(--figma-color-text-success, #007a3d);
+    --success-border: color-mix(in srgb, var(--success-text) 28%, transparent);
+    --danger-bg: var(--figma-color-bg-danger-tertiary, #fdebe8);
+    --danger-text: var(--figma-color-text-danger, #c62828);
+    --danger-border: color-mix(in srgb, var(--danger-text) 28%, transparent);
+    --swatch-ring: rgba(0, 0, 0, 0.14);
+    --toast-shadow: 0 6px 18px rgba(0, 0, 0, 0.14);
+    --radius-card: 8px;
+    --radius: 6px;
+    color-scheme: light;
   }
-  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root.figma-dark {
+    --bg: var(--figma-color-bg, #2c2c2c);
+    --bg-2: var(--figma-color-bg-secondary, #383838);
+    --bg-3: var(--figma-color-bg-tertiary, #444444);
+    --bg-hover: var(--figma-color-bg-hover, #444444);
+    --text: var(--figma-color-text, #ffffff);
+    --text-2: var(--figma-color-text-secondary, #b3b3b3);
+    --text-3: var(--figma-color-text-tertiary, #8c8c8c);
+    --border: var(--figma-color-border, #444444);
+    --border-strong: var(--figma-color-border-strong, #5c5c5c);
+    --success-bg: var(--figma-color-bg-success-tertiary, #183629);
+    --success-text: var(--figma-color-text-success, #5fe3a1);
+    --danger-bg: var(--figma-color-bg-danger-tertiary, #3e1f1c);
+    --danger-text: var(--figma-color-text-danger, #ff8a7a);
+    --swatch-ring: rgba(255, 255, 255, 0.18);
+    --toast-shadow: 0 8px 22px rgba(0, 0, 0, 0.42);
+    color-scheme: dark;
+  }
+
+  *, *::before, *::after {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+  }
+
+  html, body {
+    height: 100%;
+    width: 100%;
+  }
 
   body {
-    background: var(--bg-main);
-    color: var(--text-primary);
-    font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", sans-serif;
-    font-size: 13px;
-    padding: 20px 18px 14px;
+    background: var(--bg);
+    color: var(--text);
+    font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    font-size: 12px;
+    line-height: 16px;
     display: flex;
     flex-direction: column;
-    gap: 18px;
-    height: 100%;
+    overflow: hidden;
     -webkit-font-smoothing: antialiased;
     user-select: none;
-    overflow: hidden;
   }
 
-  /* ── HEADER ─────────────────────────────────────── */
-  .header {
-    display: flex;
-    align-items: flex-start;
-    gap: 10px;
+  button, input {
+    font: inherit;
+    color: inherit;
   }
-  .logo {
+
+  svg {
+    display: block;
     flex-shrink: 0;
-    width: 32px;
-    height: 32px;
-    background: var(--accent-dark);
-    border-radius: 9px;
-    position: relative;
-    overflow: hidden;
   }
-  .logo-dot {
-    width: 14px;
-    height: 14px;
-    border-radius: 50%;
-    position: absolute;
+
+  :focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: 2px;
   }
-  .logo-dot-1 {
-    background: var(--accent);
-    top: 5px; left: 5px;
-    z-index: 2;
+
+  .hidden {
+    display: none !important;
   }
-  .logo-dot-2 {
-    background: #25A566;
-    bottom: 5px; right: 5px;
-    z-index: 1;
+
+  /* ── HEADER ───────────────────────────────────────── */
+  .header {
+    flex-shrink: 0;
+    padding: 12px 16px;
+    border-bottom: 1px solid var(--border);
+    background: var(--bg);
   }
-  .header-text {
-    flex: 1;
-    min-width: 0;
-    padding-top: 1px;
-  }
+
   .header-title {
     font-size: 14px;
+    line-height: 18px;
     font-weight: 600;
-    letter-spacing: 0.1px;
-    line-height: 1.2;
+    letter-spacing: -0.01em;
+    color: var(--text);
   }
-  .header-title span { font-weight: 400; color: var(--text-secondary); }
+
   .header-sub {
-    margin-top: 3px;
+    margin-top: 2px;
     font-size: 11px;
-    color: var(--text-secondary);
-    line-height: 1.45;
+    line-height: 15px;
+    color: var(--text-2);
   }
 
+  /* ── SCROLLABLE MAIN ──────────────────────────────── */
+  .main {
+    flex: 1;
+    min-height: 0;
+    overflow-x: hidden;
+    overflow-y: auto;
+    scrollbar-width: thin;
+    scrollbar-color: var(--border-strong) transparent;
+  }
 
-  /* ── SELECTED COLOR CARD ─────────────────────────── */
+  .main::-webkit-scrollbar {
+    width: 6px;
+  }
+
+  .main::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  .main::-webkit-scrollbar-thumb {
+    background: var(--border-strong);
+    border-radius: 3px;
+  }
+
+  .main-inner {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    padding: 12px 16px 20px;
+  }
+
+  /* ── CARDS ────────────────────────────────────────── */
+  .card {
+    min-width: 0;
+    padding: 12px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-card);
+    background: var(--bg-2);
+  }
+
+  .card-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 10px;
+  }
+
+  .card-title {
+    font-size: 12px;
+    line-height: 16px;
+    font-weight: 600;
+    color: var(--text);
+  }
+
+  .card-meta {
+    font-size: 11px;
+    line-height: 16px;
+    color: var(--text-2);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .card-meta.highlight {
+    color: var(--text);
+    font-weight: 500;
+  }
+
+  /* ── EMPTY STATE ──────────────────────────────────── */
+  .empty-card {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    gap: 8px;
+    padding: 28px 18px;
+    border: 1px dashed var(--border-strong);
+    border-radius: var(--radius-card);
+    background: var(--bg-2);
+  }
+
+  .empty-icon {
+    width: 36px;
+    height: 36px;
+    border-radius: 8px;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    color: var(--text-2);
+    display: grid;
+    place-items: center;
+  }
+
+  .empty-title {
+    font-size: 12px;
+    line-height: 16px;
+    font-weight: 600;
+    color: var(--text);
+  }
+
+  .empty-text {
+    font-size: 11px;
+    line-height: 16px;
+    color: var(--text-2);
+    max-width: 236px;
+  }
+
+  /* ── POPULATED WRAPPER ────────────────────────────── */
+  .populated-stack {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  /* ── SELECTED COLOR CARD ──────────────────────────── */
   .color-card {
     display: flex;
     align-items: center;
-    gap: 14px;
-    padding: 14px;
-    border-radius: 12px;
-    border: 1px solid var(--card-border);
-    background: var(--card-bg);
-  }
-  .color-swatch {
-    width: 60px;
-    height: 60px;
-    border-radius: 8px;
-    flex-shrink: 0;
-    background: #026A75;
-    box-shadow: 0 2px 12px rgba(0,0,0,.4), inset 0 0 0 1px rgba(0,0,0,.12);
-    transition: background .2s;
-  }
-  .color-meta {}
-  .color-label {
-    font-size: 10.5px;
-    color: var(--text-secondary);
-    margin-bottom: 5px;
-  }
-  .color-hex {
-    font-size: 19px;
-    font-weight: 700;
-    letter-spacing: 0.5px;
-    margin-bottom: 5px;
-  }
-  .color-status {
-    font-size: 10.5px;
-    color: var(--text-secondary);
+    gap: 12px;
   }
 
-  /* ── PREVIEW ─────────────────────────────────────── */
-  .preview-header {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    margin-bottom: 10px;
+  .color-swatch {
+    width: 48px;
+    height: 48px;
+    border-radius: 8px;
+    flex-shrink: 0;
+    background: var(--bg-3);
+    border: 1px solid var(--border);
+    box-shadow: inset 0 0 0 1px var(--swatch-ring);
+    transition: background-color 0.15s ease;
   }
-  .preview-title {
-    font-size: 12px;
-    font-weight: 600;
-  }
-  .preview-count {
-    font-size: 10.5px;
-    color: var(--text-secondary);
-  }
-  .preview-swatches {
-    display: flex;
-    gap: 6px;
-    padding: 14px;
-    border-radius: 12px;
-    border: 1px solid var(--card-border);
-    background: var(--card-bg);
-    justify-content: space-between;
-  }
-  .swatch-item {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
+
+  .color-meta {
     flex: 1;
     min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
   }
-  .swatch-box {
-    width: 100%;
-    aspect-ratio: 1;
-    border-radius: 7px;
-    margin-bottom: 8px;
-    box-shadow: inset 0 0 0 1px rgba(0,0,0,.1);
-    transition: background .2s;
+
+  .color-top-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
   }
-  .swatch-box.is-base {
-    box-shadow: 0 0 0 2px #fff, 0 0 0 3px rgba(255,255,255,.15), inset 0 0 0 1px rgba(0,0,0,.1);
+
+  .hex-copy-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 2px 6px;
+    margin-left: -6px;
+    border: none;
+    border-radius: 4px;
+    background: transparent;
+    color: var(--text);
+    cursor: pointer;
+    transition: background-color 0.12s ease;
   }
-  .swatch-pct {
-    font-size: 9.5px;
+
+  .hex-copy-btn:hover {
+    background: var(--bg-hover);
+  }
+
+  .hex-copy-btn:active {
+    background: var(--bg-3);
+  }
+
+  .color-hex {
+    font-size: 16px;
+    line-height: 20px;
+    font-weight: 700;
+    letter-spacing: 0.02em;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .copy-icon {
+    color: var(--text-2);
+    transition: color 0.12s ease;
+  }
+
+  .hex-copy-btn:hover .copy-icon {
+    color: var(--text);
+  }
+
+  .hex-copy-btn.copied .copy-icon {
+    color: var(--success-text);
+  }
+
+  .copy-pill {
+    font-size: 10px;
+    line-height: 14px;
     font-weight: 600;
-    margin-bottom: 3px;
-    color: var(--text-primary);
+    color: var(--success-text);
+    background: var(--success-bg);
+    padding: 1px 6px;
+    border-radius: 4px;
+    opacity: 0;
+    transition: opacity 0.12s ease;
+    pointer-events: none;
   }
-  .swatch-hex-label {
-    font-size: 8.5px;
-    color: var(--text-secondary);
-    text-transform: uppercase;
+
+  .copy-pill.visible {
+    opacity: 1;
+  }
+
+  .color-sub-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+  }
+
+  .layer-name {
+    font-size: 11px;
+    line-height: 15px;
+    color: var(--text-2);
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    width: 100%;
-    text-align: center;
-  }
-
-  /* ── EMPTY STATE ─────────────────────────────────── */
-  .empty-wrap {
-    display: flex;
-    flex-direction: column;
-    gap: 18px;
-  }
-  .empty-card {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    height: 72px;
-    border-radius: 12px;
-    border: 1px dashed var(--card-border);
-    color: var(--text-tertiary);
-    font-size: 11px;
-    text-align: center;
-  }
-  .empty-preview {
-    height: 88px;
-    border-radius: 12px;
-    border: 1px dashed var(--card-border);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    color: var(--text-tertiary);
-    font-size: 11px;
-  }
-
-  /* ── BUTTON ──────────────────────────────────────── */
-  .generate-btn {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: 8px;
-    width: 100%;
-    padding: 13px 16px;
-    border-radius: 10px;
-    background: var(--accent);
-    color: #021208;
-    font-size: 12.5px;
-    font-weight: 700;
-    letter-spacing: 0.2px;
-    border: none;
-    cursor: pointer;
-    position: relative;
-    transition: filter .15s, transform .1s;
-  }
-  .generate-btn:hover:not(:disabled) { filter: brightness(1.07); }
-  .generate-btn:active:not(:disabled) { transform: scale(0.985); }
-  .generate-btn:disabled { opacity: 0.45; cursor: not-allowed; }
-
-  /* ── VARS BUTTON ─────────────────────────────────── */
-  .vars-btn {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: 8px;
-    width: 100%;
-    padding: 12px 16px;
-    border-radius: 10px;
-    background: transparent;
-    color: var(--accent);
-    font-size: 12.5px;
-    font-weight: 600;
-    letter-spacing: 0.2px;
-    border: 1.5px solid rgba(77,230,170,0.3);
-    cursor: pointer;
-    position: relative;
-    transition: background .15s, border-color .15s, transform .1s;
-    flex-shrink: 0;
-  }
-  .vars-btn:hover:not(:disabled) {
-    background: rgba(77,230,170,0.07);
-    border-color: rgba(77,230,170,0.55);
-  }
-  .vars-btn:active:not(:disabled) { transform: scale(0.985); }
-  .vars-btn:disabled { opacity: 0.35; cursor: not-allowed; }
-
-  /* ── BUTTON GROUP ────────────────────────────────── */
-  .btn-group {
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-    flex-shrink: 0;
-  }
-
-  /* ── TOAST ───────────────────────────────────────── */
-  .toast {
-    display: none;
-    align-items: center;
-    gap: 7px;
-    padding: 9px 13px;
-    border-radius: 8px;
-    font-size: 11px;
-    font-weight: 500;
-    line-height: 1.4;
-    flex-shrink: 0;
-  }
-  .toast.success {
-    background: rgba(77,230,170,0.1);
-    border: 1px solid rgba(77,230,170,0.25);
-    color: var(--accent);
-  }
-  .toast.error {
-    background: rgba(255,100,80,0.1);
-    border: 1px solid rgba(255,100,80,0.25);
-    color: #ff8570;
-  }
-
-  /* ── PREFIX INPUT ───────────────────────────────── */
-  .prefix-row {
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-  }
-  .prefix-label-row {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-  }
-  .prefix-label {
-    font-size: 10.5px;
-    font-weight: 600;
-    color: var(--text-secondary);
-    text-transform: uppercase;
-    letter-spacing: 0.8px;
-  }
-  .prefix-preview {
-    font-size: 10px;
-    color: var(--text-tertiary);
-    font-family: monospace;
-    transition: color .2s;
-  }
-  .prefix-preview.active {
-    color: var(--accent);
-  }
-  .prefix-input-wrap {
-    display: flex;
-    align-items: center;
-    gap: 0;
-    border-radius: 8px;
-    border: 1.5px solid var(--card-border);
-    background: var(--card-bg);
-    overflow: hidden;
-    transition: border-color .15s;
-  }
-  .prefix-input-wrap:focus-within {
-    border-color: rgba(77,230,170,0.5);
-  }
-  .prefix-input-badge {
-    padding: 0 10px;
-    height: 38px;
-    display: flex;
-    align-items: center;
-    font-size: 11px;
-    color: var(--text-tertiary);
-    background: rgba(255,255,255,0.03);
-    border-right: 1px solid var(--card-border);
-    white-space: nowrap;
-    flex-shrink: 0;
-  }
-  .prefix-input {
+    min-width: 0;
     flex: 1;
-    height: 38px;
-    background: transparent;
-    border: none;
-    outline: none;
-    color: var(--text-primary);
-    font-size: 12.5px;
-    padding: 0 10px;
-    font-family: inherit;
-  }
-  .prefix-input::placeholder {
-    color: var(--text-tertiary);
   }
 
-  /* ── FOOTER ──────────────────────────────────────── */
-  .footer {
+  .status-badge {
+    flex-shrink: 0;
+    display: inline-flex;
+    align-items: center;
+    height: 18px;
+    padding: 0 6px;
+    border-radius: 4px;
+    background: var(--bg-3);
+    border: 1px solid var(--border);
+    color: var(--text-2);
+    font-size: 10px;
+    line-height: 1;
+    font-weight: 500;
+    white-space: nowrap;
+  }
+
+  /* ── SCALE PREVIEW CARD ───────────────────────────── */
+  .scale-strip-wrap {
+    border-radius: var(--radius);
+    padding: 2px;
+    background: var(--bg);
+    border: 1px solid var(--border);
+  }
+
+  .scale-strip {
     display: flex;
+    width: 100%;
+    height: 36px;
+    border-radius: 4px;
+    overflow: hidden;
+    box-shadow: inset 0 0 0 1px var(--swatch-ring);
+  }
+
+  .strip-step {
+    position: relative;
+    flex: 1;
+    min-width: 0;
+    height: 100%;
+    border: none;
+    padding: 0;
+    cursor: pointer;
+    transition: transform 0.1s ease, filter 0.1s ease;
+  }
+
+  .strip-step:hover,
+  .strip-step:focus-visible {
+    z-index: 2;
+    filter: brightness(1.04);
+    box-shadow: inset 0 0 0 1.5px var(--focus);
+    outline: none;
+  }
+
+  .strip-step.is-base::after {
+    content: "";
+    position: absolute;
+    left: 50%;
+    bottom: 4px;
+    width: 4px;
+    height: 4px;
+    border-radius: 50%;
+    transform: translateX(-50%);
+    background: currentColor;
+    opacity: 0.9;
+  }
+
+  .key-steps {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 4px;
+    margin-top: 10px;
+  }
+
+  .key-step-btn {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 3px;
+    padding: 4px 2px;
+    border: 1px solid transparent;
+    border-radius: 5px;
+    background: transparent;
+    cursor: pointer;
+    min-width: 0;
+    transition: background-color 0.12s ease, border-color 0.12s ease;
+  }
+
+  .key-step-btn:hover {
+    background: var(--bg-hover);
+    border-color: var(--border);
+  }
+
+  .key-step-dot {
+    width: 100%;
+    height: 14px;
+    border-radius: 3px;
+    box-shadow: inset 0 0 0 1px var(--swatch-ring);
+  }
+
+  .key-step-btn.is-base .key-step-dot {
+    box-shadow: 0 0 0 1.5px var(--brand), inset 0 0 0 1px var(--swatch-ring);
+  }
+
+  .key-step-label {
+    font-size: 10.5px;
+    line-height: 14px;
+    font-weight: 600;
+    color: var(--text);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+
+  .key-step-btn.is-base .key-step-label {
+    color: var(--brand);
+  }
+
+  .key-step-hex {
+    font-size: 10px;
+    line-height: 13px;
+    color: var(--text-2);
+    font-variant-numeric: tabular-nums;
+    letter-spacing: -0.02em;
+    white-space: nowrap;
+  }
+
+  /* ── ACTIONS ──────────────────────────────────────── */
+  .actions-section {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  .btn {
+    display: inline-flex;
     align-items: center;
     justify-content: center;
     gap: 6px;
-    font-size: 10.5px;
-    color: var(--text-tertiary);
+    width: 100%;
+    height: 36px;
+    padding: 0 14px;
+    border-radius: var(--radius);
+    font-size: 12px;
+    line-height: 16px;
+    font-weight: 600;
+    cursor: pointer;
+    border: 1px solid transparent;
+    transition: background-color 0.12s ease, border-color 0.12s ease, color 0.12s ease, opacity 0.12s ease;
+  }
+
+  .btn:disabled {
+    cursor: not-allowed;
+    opacity: 0.45;
+  }
+
+  .btn-primary {
+    background: var(--brand);
+    color: var(--on-brand);
+  }
+
+  .btn-primary:hover:not(:disabled) {
+    background: var(--brand-hover);
+  }
+
+  .btn-primary:disabled {
+    background: var(--bg-3);
+    border-color: var(--border);
+    color: var(--text-3);
+    opacity: 1;
+  }
+
+  .btn-secondary {
+    background: var(--bg);
+    color: var(--text);
+    border-color: var(--border-strong);
+  }
+
+  .btn-secondary:hover:not(:disabled) {
+    background: var(--bg-hover);
+    border-color: var(--text-3);
+  }
+
+  .btn-secondary:disabled {
+    background: var(--bg-2);
+    border-color: var(--border);
+    color: var(--text-3);
+    opacity: 1;
+  }
+
+  /* ── COLOR STYLES CARD ────────────────────────────── */
+  .styles-card {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .styles-card .card-head {
+    margin-bottom: 0;
+  }
+
+  .prefix-preview {
+    font-size: 11px;
+    line-height: 16px;
+    color: var(--text-3);
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    font-variant-numeric: tabular-nums;
+    max-width: 170px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .prefix-preview.active {
+    color: var(--brand);
+  }
+
+  .prefix-preview strong {
+    font-weight: 600;
+  }
+
+  .field-wrap {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  .field-label {
+    font-size: 11px;
+    line-height: 15px;
+    font-weight: 500;
+    color: var(--text-2);
+  }
+
+  .prefix-input {
+    width: 100%;
+    height: 32px;
+    padding: 0 10px;
+    border-radius: var(--radius);
+    border: 1px solid var(--border-strong);
+    background: var(--bg);
+    color: var(--text);
+    font-size: 12px;
+    line-height: 16px;
+    outline: none;
+    transition: border-color 0.12s ease, box-shadow 0.12s ease;
+    user-select: text;
+  }
+
+  .prefix-input:hover {
+    border-color: var(--text-3);
+  }
+
+  .prefix-input:focus {
+    border-color: var(--focus);
+    box-shadow: 0 0 0 2px var(--brand-soft);
+  }
+
+  .prefix-input::placeholder {
+    color: var(--text-3);
+  }
+
+  /* ── FLOATING TOAST (NON-LAYOUT-SHIFTING) ─────────── */
+  .toast {
+    position: fixed;
+    left: 16px;
+    right: 16px;
+    bottom: 12px;
+    z-index: 30;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 10px 12px;
+    border-radius: var(--radius);
+    font-size: 11.5px;
+    line-height: 16px;
+    font-weight: 500;
+    box-shadow: var(--toast-shadow);
+    opacity: 0;
+    transform: translateY(8px);
+    pointer-events: none;
+    transition: opacity 0.16s ease, transform 0.16s ease;
+  }
+
+  .toast.visible {
+    opacity: 1;
+    transform: translateY(0);
+    pointer-events: auto;
+  }
+
+  .toast.success {
+    background: var(--success-bg);
+    border: 1px solid var(--success-border);
+    color: var(--success-text);
+  }
+
+  .toast.error {
+    background: var(--danger-bg);
+    border: 1px solid var(--danger-border);
+    color: var(--danger-text);
+  }
+
+  .toast-icon {
+    flex-shrink: 0;
+  }
+
+  .toast-msg {
+    flex: 1;
+    min-width: 0;
+    word-break: break-word;
   }
 </style>
 </head>
 <body>
 
-<!-- HEADER -->
-<div class="header">
-  <div class="logo">
-    <div class="logo-dot logo-dot-1"></div>
-    <div class="logo-dot logo-dot-2"></div>
-  </div>
-  <div class="header-text">
-    <div class="header-title">Shades <span>Maker</span></div>
-    <div class="header-sub">Generate a color scale from any selected shape</div>
-  </div>
+  <!-- FIXED COMPACT HEADER -->
+  <header class="header">
+    <h1 class="header-title">Shades Maker</h1>
+    <p class="header-sub">Generate a 20-step 5% color scale from any solid fill</p>
+  </header>
 
-</div>
+  <!-- SCROLLABLE CONTENT -->
+  <main class="main">
+    <div class="main-inner">
 
-<!-- POPULATED STATE -->
-<div id="populatedView" style="display:none; flex-direction:column; gap:18px;">
-  <!-- Selected Color Card -->
-  <div class="color-card">
-    <div class="color-swatch" id="bigSwatch"></div>
-    <div class="color-meta">
-      <div class="color-label">Selected Color</div>
-      <div class="color-hex" id="bigHex">#000000</div>
-      <div class="color-status">Solid fill detected</div>
+      <!-- EMPTY STATE -->
+      <section id="emptyView" class="empty-card" aria-live="polite">
+        <div class="empty-icon" aria-hidden="true">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="3" y="3" width="18" height="18" rx="3" />
+            <path d="M3 15l5-5a2 2 0 0 1 2.8 0L21 20" />
+            <circle cx="15.5" cy="8.5" r="1.5" />
+          </svg>
+        </div>
+        <div class="empty-title">No solid fill selected</div>
+        <p class="empty-text">Select a single layer with one visible solid fill to preview its 20-step tint and shade scale.</p>
+      </section>
+
+      <!-- POPULATED STATE -->
+      <div id="populatedView" class="populated-stack hidden">
+
+        <!-- SELECTED COLOR CARD -->
+        <section class="card color-card" aria-label="Selected color">
+          <div class="color-swatch" id="bigSwatch"></div>
+          <div class="color-meta">
+            <div class="color-top-row">
+              <button type="button" class="hex-copy-btn" id="copyHexBtn" title="Click to copy hex">
+                <span class="color-hex" id="bigHex">#000000</span>
+                <svg class="copy-icon" id="copyHexIcon" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <rect x="9" y="9" width="13" height="13" rx="2" ry="2" />
+                  <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
+                </svg>
+              </button>
+              <span class="copy-pill" id="copyPill" aria-live="polite">Copied</span>
+            </div>
+            <div class="color-sub-row">
+              <span class="layer-name" id="layerName" title="">Selected layer</span>
+              <span class="status-badge">Solid fill</span>
+            </div>
+          </div>
+        </section>
+
+        <!-- SCALE PREVIEW CARD -->
+        <section class="card" aria-label="20-step scale preview">
+          <div class="card-head">
+            <h2 class="card-title">Scale Preview</h2>
+            <span class="card-meta" id="previewReadout">20 steps · 5%–100%</span>
+          </div>
+          <div class="scale-strip-wrap">
+            <div class="scale-strip" id="scaleStrip" role="list" aria-label="20 color scale steps"></div>
+          </div>
+          <div class="key-steps" id="keySteps"></div>
+        </section>
+
+      </div>
+
+      <!-- ACTIONS -->
+      <div class="actions-section">
+        <button type="button" class="btn btn-primary" id="generateBtn" disabled>
+          Generate 5% Scale Frame
+        </button>
+
+        <section class="card styles-card" aria-label="Create color styles">
+          <div class="card-head">
+            <h2 class="card-title">Color Styles</h2>
+            <span class="prefix-preview" id="prefixPreview">e.g. <strong>green</strong>/5%</span>
+          </div>
+          <div class="field-wrap">
+            <label class="field-label" for="prefixInput">Style prefix</label>
+            <input
+              class="prefix-input"
+              id="prefixInput"
+              type="text"
+              placeholder="e.g. green, primary, brand"
+              maxlength="40"
+              autocomplete="off"
+              spellcheck="false"
+            />
+          </div>
+          <button type="button" class="btn btn-secondary" id="varsBtn" disabled>
+            Create Color Styles
+          </button>
+        </section>
+      </div>
+
     </div>
+  </main>
+
+  <!-- NON-LAYOUT-SHIFTING TOAST -->
+  <div class="toast" id="toast" role="status" aria-live="polite">
+    <span class="toast-icon" id="toastIcon" aria-hidden="true"></span>
+    <span class="toast-msg" id="toastMsg"></span>
   </div>
-
-  <!-- Preview -->
-  <div>
-    <div class="preview-header">
-      <div class="preview-title">Preview</div>
-      <div class="preview-count">5 sample shades</div>
-    </div>
-    <div class="preview-swatches" id="swatchRow">
-      <!-- injected by JS -->
-    </div>
-  </div>
-</div>
-
-<!-- EMPTY STATE -->
-<div id="emptyView" style="display:flex; flex-direction:column; gap:12px; flex:1;">
-  <div class="empty-card" style="flex:1;">No solid fill detected</div>
-  <div class="empty-preview" style="flex:1;">Select a shape to preview its scale</div>
-</div>
-
-<!-- BUTTON GROUP -->
-<div class="btn-group">
-
-  <!-- Generate Scale Frame -->
-  <button class="generate-btn" id="generateBtn" disabled>
-    Generate 5% Scale Frame
-  </button>
-
-  <!-- Create Color Styles -->
-  <div class="prefix-row">
-    <div class="prefix-label-row">
-      <span class="prefix-label">Style Prefix</span>
-      <span class="prefix-preview" id="prefixPreview">e.g. &nbsp;<strong>green</strong>/5%</span>
-    </div>
-    <div class="prefix-input-wrap">
-      <span class="prefix-input-badge">Prefix</span>
-      <input class="prefix-input" id="prefixInput" type="text" placeholder="e.g. green, primary, brand…" maxlength="40" />
-    </div>
-  </div>
-
-  <button class="vars-btn" id="varsBtn" disabled>
-    Create Color Styles
-  </button>
-
-  <!-- Toast notification -->
-  <div class="toast" id="toast"></div>
-
-</div>
-
-<!-- FOOTER -->
-<div class="footer">
-  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
-    <path d="M9 18h6"/><path d="M10 22h4"/>
-    <path d="M15.09 14c.18-.98.65-1.74 1.41-2.5A4.65 4.65 0 0 0 18 8 6 6 0 0 0 6 8c0 1 .34 2.27 1.5 3.5.76.76 1.23 1.52 1.41 2.5"/>
-  </svg>
-  Select a rectangle with a solid fill to get started.
-</div>
 
 <script>
 (function () {
-  var generateBtn   = document.getElementById('generateBtn');
-  var varsBtn       = document.getElementById('varsBtn');
-  var toast         = document.getElementById('toast');
-  var prefixInput   = document.getElementById('prefixInput');
-  var prefixPreview = document.getElementById('prefixPreview');
-  var bigSwatch     = document.getElementById('bigSwatch');
-  var bigHex        = document.getElementById('bigHex');
-  var swatchRow     = document.getElementById('swatchRow');
-  var populatedView = document.getElementById('populatedView');
-  var emptyView     = document.getElementById('emptyView');
-  var toastTimer    = null;
+  var generateBtn    = document.getElementById('generateBtn');
+  var varsBtn        = document.getElementById('varsBtn');
+  var toast          = document.getElementById('toast');
+  var toastIcon      = document.getElementById('toastIcon');
+  var toastMsg       = document.getElementById('toastMsg');
+  var prefixInput    = document.getElementById('prefixInput');
+  var prefixPreview  = document.getElementById('prefixPreview');
+  var bigSwatch      = document.getElementById('bigSwatch');
+  var bigHex         = document.getElementById('bigHex');
+  var copyHexBtn     = document.getElementById('copyHexBtn');
+  var copyHexIcon    = document.getElementById('copyHexIcon');
+  var copyPill       = document.getElementById('copyPill');
+  var layerNameEl    = document.getElementById('layerName');
+  var previewReadout = document.getElementById('previewReadout');
+  var scaleStrip     = document.getElementById('scaleStrip');
+  var keyStepsEl     = document.getElementById('keySteps');
+  var populatedView  = document.getElementById('populatedView');
+  var emptyView      = document.getElementById('emptyView');
+
+  var hasSelection   = false;
+  var currentBaseHex = '';
+  var toastTimer     = null;
+  var copyPillTimer  = null;
+  var readoutTimer   = null;
+
+  var DEFAULT_READOUT = '20 steps · 5%–100%';
+  var KEY_LABELS = ['5%', '25%', 'BASE', '75%', '100%'];
+
+  var ICON_COPY = '<rect x="9" y="9" width="13" height="13" rx="2" ry="2" />'
+    + '<path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />';
+
+  var ICON_CHECK = '<polyline points="20 6 9 17 4 12" />';
+
+  var ICON_TOAST_SUCCESS = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">'
+    + '<circle cx="12" cy="12" r="10" /><path d="M9 12l2 2 4-4" /></svg>';
+
+  var ICON_TOAST_ERROR = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">'
+    + '<circle cx="12" cy="12" r="10" /><line x1="12" y1="8" x2="12" y2="12" /><line x1="12" y1="16" x2="12.01" y2="16" /></svg>';
+
+  function escapeHtml(s) {
+    return String(s)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  }
+
+  function rgbObjToCss(rgb) {
+    if (!rgb || typeof rgb.r !== 'number') return '#ffffff';
+    var r = Math.round(rgb.r * 255);
+    var g = Math.round(rgb.g * 255);
+    var b = Math.round(rgb.b * 255);
+    return 'rgb(' + r + ',' + g + ',' + b + ')';
+  }
+
+  function fallbackCopy(text) {
+    var ta = document.createElement('textarea');
+    ta.value = text;
+    ta.setAttribute('readonly', '');
+    ta.style.position = 'fixed';
+    ta.style.top = '-9999px';
+    ta.style.left = '-9999px';
+    document.body.appendChild(ta);
+    ta.select();
+    try {
+      document.execCommand('copy');
+    } catch (e) {
+      // Ignore copy failure in restricted environments
+    }
+    document.body.removeChild(ta);
+  }
+
+  function copyText(text, onDone) {
+    if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+      navigator.clipboard.writeText(text).then(function () {
+        if (onDone) onDone();
+      }, function () {
+        fallbackCopy(text);
+        if (onDone) onDone();
+      });
+    } else {
+      fallbackCopy(text);
+      if (onDone) onDone();
+    }
+  }
+
+  function showCopiedHexFeedback() {
+    clearTimeout(copyPillTimer);
+    copyHexBtn.classList.add('copied');
+    copyHexIcon.innerHTML = ICON_CHECK;
+    copyPill.classList.add('visible');
+    copyPillTimer = setTimeout(function () {
+      copyHexBtn.classList.remove('copied');
+      copyHexIcon.innerHTML = ICON_COPY;
+      copyPill.classList.remove('visible');
+    }, 1500);
+  }
+
+  function setReadout(text, highlight, autoResetMs) {
+    clearTimeout(readoutTimer);
+    previewReadout.textContent = text;
+    if (highlight) {
+      previewReadout.classList.add('highlight');
+    } else {
+      previewReadout.classList.remove('highlight');
+    }
+    if (autoResetMs) {
+      readoutTimer = setTimeout(function () {
+        previewReadout.textContent = DEFAULT_READOUT;
+        previewReadout.classList.remove('highlight');
+      }, autoResetMs);
+    }
+  }
+
+  function showPopulated(show) {
+    hasSelection = !!show;
+    populatedView.classList.toggle('hidden', !hasSelection);
+    emptyView.classList.toggle('hidden', hasSelection);
+    generateBtn.disabled = !hasSelection;
+    varsBtn.disabled     = !hasSelection;
+  }
+
+  function showToast(message, kind) {
+    clearTimeout(toastTimer);
+    toastIcon.innerHTML = kind === 'success' ? ICON_TOAST_SUCCESS : ICON_TOAST_ERROR;
+    toastMsg.textContent = message;
+    toast.className = 'toast ' + kind + ' visible';
+    toastTimer = setTimeout(function () {
+      toast.classList.remove('visible');
+    }, 3500);
+  }
+
+  function renderSwatches(steps) {
+    var stripHtml = '';
+    var keySteps = [];
+
+    for (var i = 0; i < steps.length; i++) {
+      var s = steps[i];
+      var isBase = s.label === 'BASE';
+      var dotColor = rgbObjToCss(s.textColor);
+      stripHtml += '<button type="button" role="listitem"'
+        + ' class="strip-step' + (isBase ? ' is-base' : '') + '"'
+        + ' style="background:' + escapeHtml(s.hex) + '; color:' + dotColor + ';"'
+        + ' data-label="' + escapeHtml(s.label) + '"'
+        + ' data-hex="' + escapeHtml(s.hex) + '"'
+        + ' title="' + escapeHtml(s.label + ' · ' + s.hex + ' (Click to copy)') + '"'
+        + ' aria-label="' + escapeHtml(s.label + ' ' + s.hex) + '">'
+        + '</button>';
+
+      if (KEY_LABELS.indexOf(s.label) !== -1) {
+        keySteps.push(s);
+      }
+    }
+    scaleStrip.innerHTML = stripHtml;
+
+    var keyHtml = '';
+    for (var j = 0; j < keySteps.length; j++) {
+      var ks = keySteps[j];
+      var ksBase = ks.label === 'BASE';
+      keyHtml += '<button type="button"'
+        + ' class="key-step-btn' + (ksBase ? ' is-base' : '') + '"'
+        + ' data-label="' + escapeHtml(ks.label) + '"'
+        + ' data-hex="' + escapeHtml(ks.hex) + '"'
+        + ' title="Copy ' + escapeHtml(ks.hex) + '">'
+        + '<span class="key-step-dot" style="background:' + escapeHtml(ks.hex) + ';"></span>'
+        + '<span class="key-step-label">' + escapeHtml(ks.label) + '</span>'
+        + '<span class="key-step-hex">' + escapeHtml(ks.hex) + '</span>'
+        + '</button>';
+    }
+    keyStepsEl.innerHTML = keyHtml;
+    setReadout(DEFAULT_READOUT, false, 0);
+  }
+
+  // Interactive 20-step strip hover / focus / click-to-copy
+  function handleStepInspect(target) {
+    var btn = target && target.closest ? target.closest('[data-hex]') : null;
+    if (!btn) return;
+    setReadout(btn.getAttribute('data-label') + ' · ' + btn.getAttribute('data-hex'), true, 0);
+  }
+
+  function handleStepCopy(target) {
+    var btn = target && target.closest ? target.closest('[data-hex]') : null;
+    if (!btn) return;
+    var hex = btn.getAttribute('data-hex');
+    var label = btn.getAttribute('data-label');
+    copyText(hex, function () {
+      setReadout('Copied ' + label + ' (' + hex + ')', true, 1600);
+    });
+  }
+
+  scaleStrip.addEventListener('mouseover', function (e) { handleStepInspect(e.target); });
+  scaleStrip.addEventListener('focusin',   function (e) { handleStepInspect(e.target); });
+  scaleStrip.addEventListener('mouseleave', function () { setReadout(DEFAULT_READOUT, false, 0); });
+  scaleStrip.addEventListener('focusout',   function () { setReadout(DEFAULT_READOUT, false, 0); });
+  scaleStrip.addEventListener('click',      function (e) { handleStepCopy(e.target); });
+
+  keyStepsEl.addEventListener('mouseover', function (e) { handleStepInspect(e.target); });
+  keyStepsEl.addEventListener('mouseleave', function () { setReadout(DEFAULT_READOUT, false, 0); });
+  keyStepsEl.addEventListener('click',      function (e) { handleStepCopy(e.target); });
+
+  // Click-to-copy base hex
+  copyHexBtn.addEventListener('click', function () {
+    if (!currentBaseHex) return;
+    copyText(currentBaseHex, showCopiedHexFeedback);
+  });
 
   // Live prefix preview
   prefixInput.addEventListener('input', function () {
@@ -469,116 +972,105 @@
       prefixPreview.innerHTML = '<strong>' + escapeHtml(val) + '</strong>/5%';
       prefixPreview.className = 'prefix-preview active';
     } else {
-      prefixPreview.innerHTML = 'e.g. &nbsp;<strong>green</strong>/5%';
+      prefixPreview.innerHTML = 'e.g. <strong>green</strong>/5%';
       prefixPreview.className = 'prefix-preview';
     }
   });
 
-  function escapeHtml(s) {
-    return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
-  }
-
-  function showPopulated(show) {
-    populatedView.style.display = show ? 'flex' : 'none';
-    emptyView.style.display     = show ? 'none' : 'flex';
-    generateBtn.disabled        = !show;
-    varsBtn.disabled            = !show;
-  }
-
-  function showToast(message, kind) {
-    clearTimeout(toastTimer);
-    toast.textContent = message;
-    toast.className = 'toast ' + kind;
-    toast.style.display = 'flex';
-    toastTimer = setTimeout(function () {
-      toast.style.display = 'none';
-    }, 3500);
-  }
-
-  function renderSwatches(steps) {
-    var html = '';
-    for (var i = 0; i < steps.length; i++) {
-      var s = steps[i];
-      var isBase = s.label === 'BASE';
-      html += '<div class="swatch-item">'
-        + '<div class="swatch-box' + (isBase ? ' is-base' : '') + '" style="background:' + s.hex + ';"></div>'
-        + '<div class="swatch-pct">' + s.label + '</div>'
-        + '<div class="swatch-hex-label">' + s.hex + '</div>'
-        + '</div>';
-    }
-    swatchRow.innerHTML = html;
-  }
-
-  // ── Generate scale frame ────────────────────────────
-  generateBtn.addEventListener('click', function () {
-    generateBtn.disabled = true;
-    generateBtn.textContent = 'Generating…';
-    parent.postMessage({ pluginMessage: { type: 'generate-scale' } }, '*');
-  });
-
-  // ── Create color variables ──────────────────────────
-  varsBtn.addEventListener('click', function () {
+  // Submit color styles
+  function submitCreateStyles() {
+    if (varsBtn.disabled || !hasSelection) return;
     var prefix = prefixInput.value.trim();
     if (!prefix) {
-      showToast('⚠ Please enter a prefix name first (e.g. green, primary)', 'error');
+      showToast('Please enter a prefix name first (e.g. green, primary).', 'error');
       prefixInput.focus();
       return;
     }
     varsBtn.disabled = true;
     varsBtn.textContent = 'Creating styles…';
     parent.postMessage({ pluginMessage: { type: 'create-variables', prefix: prefix } }, '*');
+  }
+
+  prefixInput.addEventListener('keydown', function (e) {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      submitCreateStyles();
+    }
   });
 
-  // ── Message handler ─────────────────────────────────
+  // Generate scale frame
+  generateBtn.addEventListener('click', function () {
+    if (!hasSelection) return;
+    generateBtn.disabled = true;
+    generateBtn.textContent = 'Generating…';
+    parent.postMessage({ pluginMessage: { type: 'generate-scale' } }, '*');
+  });
+
+  // Create color styles button
+  varsBtn.addEventListener('click', submitCreateStyles);
+
+  // Plugin message handler
   window.onmessage = function (event) {
-    var msg = event.data.pluginMessage;
+    var msg = event.data && event.data.pluginMessage;
     if (!msg) return;
 
-    // Preview update from selection change
     if (msg.type === 'preview') {
       var steps = msg.steps;
       if (!steps || !steps.length) {
+        currentBaseHex = '';
         showPopulated(false);
         return;
       }
       showPopulated(true);
+
       var baseStep = null;
       for (var i = 0; i < steps.length; i++) {
-        if (steps[i].label === 'BASE') { baseStep = steps[i]; break; }
+        if (steps[i].label === 'BASE') {
+          baseStep = steps[i];
+          break;
+        }
       }
       if (baseStep) {
+        currentBaseHex = baseStep.hex;
         bigSwatch.style.background = baseStep.hex;
         bigHex.textContent = baseStep.hex;
       }
+
+      var layerTitle = (typeof msg.layerName === 'string' && msg.layerName.trim())
+        ? msg.layerName
+        : 'Selected layer';
+      layerNameEl.textContent = layerTitle;
+      layerNameEl.title = layerTitle;
+
       renderSwatches(steps);
       return;
     }
 
-    // Scale frame responses
     if (msg.type === 'success-scale') {
-      generateBtn.disabled = false;
       generateBtn.textContent = 'Generate 5% Scale Frame';
-      showToast('✓ ' + msg.message, 'success');
-      return;
-    }
-    if (msg.type === 'error-scale') {
-      generateBtn.disabled = false;
-      generateBtn.textContent = 'Generate 5% Scale Frame';
-      showToast('⚠ ' + msg.message, 'error');
+      generateBtn.disabled = !hasSelection;
+      showToast(msg.message, 'success');
       return;
     }
 
-    // Color variables responses
-    if (msg.type === 'success-vars') {
-      varsBtn.disabled = false;
-      varsBtn.textContent = 'Create Color Styles';
-      showToast('✓ ' + msg.message, 'success');
+    if (msg.type === 'error-scale') {
+      generateBtn.textContent = 'Generate 5% Scale Frame';
+      generateBtn.disabled = !hasSelection;
+      showToast(msg.message, 'error');
       return;
     }
-    if (msg.type === 'error-vars') {
-      varsBtn.disabled = false;
+
+    if (msg.type === 'success-vars') {
       varsBtn.textContent = 'Create Color Styles';
-      showToast('⚠ ' + msg.message, 'error');
+      varsBtn.disabled = !hasSelection;
+      showToast(msg.message, 'success');
+      return;
+    }
+
+    if (msg.type === 'error-vars') {
+      varsBtn.textContent = 'Create Color Styles';
+      varsBtn.disabled = !hasSelection;
+      showToast(msg.message, 'error');
       return;
     }
   };

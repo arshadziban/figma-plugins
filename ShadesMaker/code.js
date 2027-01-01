@@ -1,7 +1,7 @@
 "use strict";
 // Shades Maker — generates a full 5% color scale Auto Layout frame from a
 // selected rectangle's fill color.
-figma.showUI(__html__, { width: 340, height: 560 });
+figma.showUI(__html__, { width: 340, height: 560, themeColors: true });
 // ---------------------------------------------------------------------------
 // Color math
 // ---------------------------------------------------------------------------
@@ -190,19 +190,25 @@ async function buildColorVariables(base, prefix) {
 // ---------------------------------------------------------------------------
 // UI messaging
 // ---------------------------------------------------------------------------
-/** Sends a small, curated sample of the live scale so the UI preview always
- * reflects the currently selected rectangle's fill color. */
+/** Sends the full 20-step scale and selected layer name so the UI preview
+ * always reflects the currently selected shape's solid fill color. */
 function sendPreview() {
     const base = getSelectedBaseColor();
     if (!base) {
-        figma.ui.postMessage({ type: "preview", steps: null });
+        figma.ui.postMessage({ type: "preview", steps: null, layerName: null });
         return;
     }
-    const sampleLabels = ["5%", "45%", "BASE", "55%", "100%"];
-    const steps = generateScale(base).filter((s) => sampleLabels.includes(s.label));
+    const layerName = figma.currentPage.selection[0].name;
+    const steps = generateScale(base);
     figma.ui.postMessage({
         type: "preview",
-        steps: steps.map((s) => ({ hex: s.hex, label: s.label, textColor: s.textColor })),
+        layerName,
+        steps: steps.map((s) => ({
+            step: s.step,
+            hex: s.hex,
+            label: s.label,
+            textColor: s.textColor,
+        })),
     });
 }
 figma.on("selectionchange", sendPreview);
