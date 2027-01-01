@@ -1,7 +1,7 @@
 "use strict";
 // Shades Maker — generates a full 5% color scale Auto Layout frame from a
 // selected rectangle's fill color.
-figma.showUI(__html__, { width: 340, height: 560, themeColors: true });
+figma.showUI(__html__, { width: 340, height: 475, themeColors: true });
 // ---------------------------------------------------------------------------
 // Color math
 // ---------------------------------------------------------------------------
@@ -216,6 +216,13 @@ sendPreview();
 figma.ui.onmessage = async (msg) => {
     if (msg.type === "cancel") {
         figma.closePlugin();
+        return;
+    }
+    // ── Fit window to UI content ────────────────────────
+    if (msg.type === "resize") {
+        if (typeof msg.height === "number" && Number.isFinite(msg.height)) {
+            figma.ui.resize(340, Math.min(Math.max(Math.round(msg.height), 240), 640));
+        }
         return;
     }
     // ── Generate scale frame ────────────────────────────

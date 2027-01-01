@@ -124,6 +124,7 @@ The UI and the main thread communicate through `postMessage`.
 | UI to main | `generate-scale`   | Build the scale frame from the current selection. |
 | UI to main | `create-variables` | Create or update color styles. Carries `prefix`. |
 | UI to main | `cancel`           | Close the plugin. |
+| UI to main | `resize`           | Resize the window to fit its content, between 240 and 640 px high. Carries `height`. |
 | Main to UI | `preview`          | Five sample steps for the current selection, or `null` when the selection is not valid. Sent on launch and whenever the selection changes. |
 | Main to UI | `success-scale`    | The scale frame was created. |
 | Main to UI | `error-scale`      | The scale frame could not be created. |

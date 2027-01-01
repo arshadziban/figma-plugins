@@ -659,14 +659,14 @@
 <body>
 
   <!-- FIXED COMPACT HEADER -->
-  <header class="header">
+  <header class="header" id="header">
     <h1 class="header-title">Shades Maker</h1>
     <p class="header-sub">Generate a 20-step 5% color scale from any solid fill</p>
   </header>
 
   <!-- SCROLLABLE CONTENT -->
   <main class="main">
-    <div class="main-inner">
+    <div class="main-inner" id="mainInner">
 
       <!-- EMPTY STATE -->
       <section id="emptyView" class="empty-card" aria-live="polite">
@@ -777,12 +777,15 @@
   var keyStepsEl     = document.getElementById('keySteps');
   var populatedView  = document.getElementById('populatedView');
   var emptyView      = document.getElementById('emptyView');
+  var header         = document.getElementById('header');
+  var mainInner      = document.getElementById('mainInner');
 
   var hasSelection   = false;
   var currentBaseHex = '';
   var toastTimer     = null;
   var copyPillTimer  = null;
   var readoutTimer   = null;
+  var lastWindowHeight = 0;
 
   var DEFAULT_READOUT = '20 steps · 5%–100%';
   var KEY_LABELS = ['5%', '25%', 'BASE', '75%', '100%'];
@@ -871,6 +874,15 @@
         previewReadout.classList.remove('highlight');
       }, autoResetMs);
     }
+  }
+
+  // Measure the content, not body or .main: those stretch to the window, so
+  // the window could never shrink.
+  function fitWindow() {
+    var nextHeight = Math.ceil(header.offsetHeight + mainInner.scrollHeight);
+    if (!nextHeight || nextHeight === lastWindowHeight) return;
+    lastWindowHeight = nextHeight;
+    parent.postMessage({ pluginMessage: { type: 'resize', height: nextHeight } }, '*');
   }
 
   function showPopulated(show) {
@@ -1074,6 +1086,11 @@
       return;
     }
   };
+
+  // Fires on first load and whenever the content height changes
+  var resizeObserver = new ResizeObserver(fitWindow);
+  resizeObserver.observe(header);
+  resizeObserver.observe(mainInner);
 }());
 </script>
 </body>
