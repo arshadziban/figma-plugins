@@ -27,4 +27,5 @@ export type UiToMain =
   | { type: 'ready' }
   | { type: 'export'; ids: string[] }
   | { type: 'cancel' }
+  | { type: 'resize'; height: number }
   | { type: 'close' };

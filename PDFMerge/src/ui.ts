@@ -24,7 +24,11 @@ let pages: Uint8Array[] = [];
 let pageLinks: LinkInfo[][] = [];
 let working = false;
 let activeFileName = 'merged.pdf';
+let lastWindowHeight = 0;
 
+const headerEl = $('header');
+const mainInnerEl = $('mainInner');
+const footerEl = $('footer');
 const listEl = $<HTMLUListElement>('list');
 const loadingEl = $('loading');
 const emptyEl = $('empty');
@@ -57,6 +61,14 @@ const ICON = {
     '<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.25" y="2.25" width="11.5" height="11.5" rx="2"/><path d="M2.5 11l3-3 2.5 2.5 2-2 3.5 3.5"/><circle cx="6" cy="5.75" r="1"/></svg>',
 };
 
+/** Ask Figma for a window as tall as the content. `.main` stretches with the window, so measure its inner wrapper. */
+function fitWindow(): void {
+  const height = Math.ceil(headerEl.offsetHeight + mainInnerEl.scrollHeight + footerEl.offsetHeight);
+  if (!height || height === lastWindowHeight) return;
+  lastWindowHeight = height;
+  post({ type: 'resize', height });
+}
+
 /** File name without illegal characters; always ends in .pdf. */
 function fileName(): string {
   const base = nameEl.value
@@ -66,10 +78,12 @@ function fileName(): string {
   return (base || 'merged') + '.pdf';
 }
 
+/** Show the saved name only when it differs from what the field already shows. */
 function updatePreview(): void {
   const name = fileName();
   previewEl.textContent = name;
   previewWrapEl.title = `Saves as ${name}`;
+  previewWrapEl.classList.toggle('hidden', name === `${nameEl.value.trim()}.pdf`);
 }
 
 function setStatus(text: string, kind?: keyof typeof STATUS_ICONS): void {
@@ -109,7 +123,7 @@ function setBusy(on: boolean, label?: string): void {
     if (pendingSelection !== null) {
       const next = pendingSelection;
       pendingSelection = null;
-      applySelection(next);
+      applySelection(next, true);
     } else {
       render();
     }
@@ -158,11 +172,24 @@ function updateRowThumbInPlace(id: string, bytes: Uint8Array | null): void {
 
 let dragFrom = -1;
 
+function clearDropMarks(): void {
+  listEl.querySelectorAll('.over-before, .over-after').forEach((x) => x.classList.remove('over-before', 'over-after'));
+}
+
 function move(from: number, to: number): void {
   if (working || from === to || from < 0 || to < 0 || to >= rows.length) return;
   const [item] = rows.splice(from, 1);
   rows.splice(to, 0, item!);
   render();
+}
+
+/** The list is rebuilt on every change; put keyboard focus back on the control that had it. */
+function restoreFocus(id: string, act: string): void {
+  const li = (Array.from(listEl.children) as HTMLElement[]).find((x) => x.dataset.id === id);
+  const control = (a: string) => li?.querySelector<HTMLInputElement | HTMLButtonElement>(`[data-act="${a}"]`);
+  let target = control(act);
+  if (target?.disabled && act !== 'include') target = control(act === 'up' ? 'down' : 'up');
+  target?.focus();
 }
 
 function render(): void {
@@ -182,6 +209,9 @@ function render(): void {
   }
 
   loadingEl.classList.add('hidden');
+  const focused = listEl.contains(document.activeElement) ? (document.activeElement as HTMLElement) : null;
+  const focusId = focused?.closest('li')?.dataset.id;
+  const focusAct = focused?.dataset.act;
   listEl.textContent = '';
 
   let page = 0;
@@ -197,23 +227,33 @@ function render(): void {
       }
       dragFrom = i;
       li.classList.add('dragging');
-      e.dataTransfer?.setData('text/plain', String(i));
+      if (e.dataTransfer) {
+        e.dataTransfer.effectAllowed = 'move';
+        e.dataTransfer.setData('text/plain', String(i));
+      }
     };
     li.ondragend = () => {
       dragFrom = -1;
       li.classList.remove('dragging');
-      listEl.querySelectorAll('.over').forEach((x) => x.classList.remove('over'));
+      clearDropMarks();
     };
     li.ondragover = (e) => {
-      if (working) return;
+      if (working || dragFrom < 0 || dragFrom === i) return;
       e.preventDefault();
-      li.classList.add('over');
+      // move() lands after the target when dragging down, before it when dragging up.
+      li.classList.add(dragFrom < i ? 'over-after' : 'over-before');
     };
-    li.ondragleave = () => li.classList.remove('over');
+    li.ondragleave = (e) => {
+      if (li.contains(e.relatedTarget as Node | null)) return;
+      li.classList.remove('over-before', 'over-after');
+    };
     li.ondrop = (e) => {
       e.preventDefault();
-      li.classList.remove('over');
-      move(dragFrom, i);
+      clearDropMarks();
+      // The rebuild removes the dragged row, so dragend may never fire.
+      const from = dragFrom;
+      dragFrom = -1;
+      move(from, i);
     };
 
     const grip = document.createElement('span');
@@ -224,6 +264,7 @@ function render(): void {
     cb.type = 'checkbox';
     cb.checked = r.checked;
     cb.disabled = working;
+    cb.dataset.act = 'include';
     cb.setAttribute('aria-label', `Include ${r.name}`);
     cb.onchange = () => {
       r.checked = cb.checked;
@@ -245,30 +286,32 @@ function render(): void {
     sz.textContent = `${r.width} × ${r.height}`;
     meta.append(n, sz);
 
-    const badge = document.createElement('span');
-    badge.className = 'badge';
-    badge.textContent = r.checked ? String(++page) : '–';
+    const num = document.createElement('span');
+    num.className = 'page-num';
+    num.textContent = r.checked ? String(++page) : '–';
 
-    const mk = (icon: string, title: string, delta: number): HTMLButtonElement => {
+    const mk = (act: 'up' | 'down', delta: number): HTMLButtonElement => {
       const b = document.createElement('button');
       b.type = 'button';
       b.className = 'icon';
-      b.innerHTML = icon;
-      b.title = title;
-      b.setAttribute('aria-label', title);
+      b.dataset.act = act;
+      b.innerHTML = ICON[act];
+      b.title = `Move ${act}`;
+      b.setAttribute('aria-label', `Move ${r.name} ${act}`);
       b.disabled = working || i + delta < 0 || i + delta >= rows.length;
       b.onclick = () => move(i, i + delta);
       return b;
     };
     const arrows = document.createElement('div');
     arrows.className = 'arrows';
-    arrows.append(mk(ICON.up, 'Move up', -1), mk(ICON.down, 'Move down', 1));
+    arrows.append(mk('up', -1), mk('down', 1));
 
-    li.append(grip, cb, thumb, meta, arrows, badge);
+    li.append(grip, cb, num, thumb, meta, arrows);
     listEl.append(li);
   });
 
   update();
+  if (focusId && focusAct) restoreFocus(focusId, focusAct);
 }
 
 function update(): void {
@@ -287,7 +330,7 @@ function update(): void {
   }
 }
 
-function applySelection(frames: FrameInfo[]): void {
+function applySelection(frames: FrameInfo[], keepStatus = false): void {
   selectionLoaded = true;
   const nextIds = new Set(frames.map((f) => f.id));
   for (const r of rows) {
@@ -320,7 +363,7 @@ function applySelection(frames: FrameInfo[]): void {
   });
   pendingThumbs.clear();
 
-  if (!working && !statusEl.classList.contains('error')) setStatus('');
+  if (!keepStatus && !working && !statusEl.classList.contains('error')) setStatus('');
   render();
 }
 
@@ -477,9 +520,12 @@ onmessage = async (event) => {
     pages = [];
     pageLinks = [];
     setBusy(false);
-    setStatus(msg.message, 'error');
+    setStatus(`Export failed: ${msg.message}`, 'error');
   }
 };
+
+const sizeObserver = new ResizeObserver(fitWindow);
+[headerEl, mainInnerEl, footerEl].forEach((el) => sizeObserver.observe(el));
 
 render();
 post({ type: 'ready' });

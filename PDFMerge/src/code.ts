@@ -8,7 +8,10 @@ let cancelled = false;
 let busy = false;
 let selectionSeq = 0;
 
-figma.showUI(__html__, { width: 400, height: 620, themeColors: true, title: 'PDFMerge' });
+const PANEL_WIDTH = 400;
+
+// The UI reports its real height once it has rendered; 408 is the empty state.
+figma.showUI(__html__, { width: PANEL_WIDTH, height: 408, themeColors: true, title: 'PDFMerge' });
 
 function send(msg: MainToUi): void {
   figma.ui.postMessage(msg);
@@ -111,7 +114,7 @@ async function exportPages(ids: string[]): Promise<void> {
       const percent = Math.round(5 + (i / ids.length) * 70);
       const message =
         ids.length > 1
-          ? `Exporting ${node.name} (${i + 1}/${ids.length})…`
+          ? `Exporting ${i + 1} of ${ids.length} · ${node.name}`
           : `Exporting ${node.name}…`;
       send({ type: 'progress', message, percent });
       const bytes = await (node as SceneNode).exportAsync({ format: 'PDF' });
@@ -133,6 +136,10 @@ figma.ui.onmessage = (msg: UiToMain) => {
     void publishSelection();
   } else if (msg.type === 'export') {
     void exportPages(msg.ids);
+  } else if (msg.type === 'resize') {
+    if (typeof msg.height === 'number' && Number.isFinite(msg.height)) {
+      figma.ui.resize(PANEL_WIDTH, Math.min(Math.max(Math.round(msg.height), 240), 640));
+    }
   } else if (msg.type === 'cancel') {
     cancelled = true;
   } else if (msg.type === 'close') {

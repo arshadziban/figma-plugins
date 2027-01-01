@@ -15,14 +15,15 @@
       --text-2: var(--figma-color-text-secondary, #6b7280);
       --text-3: var(--figma-color-text-tertiary, #8c8c8c);
       --border: var(--figma-color-border, #e5e7eb);
-      --border-strong: var(--figma-color-border-strong, #cbd1d9);
+      --border-strong: color-mix(in srgb, var(--text) 22%, var(--border));
       --border-hover: color-mix(in srgb, var(--text) 35%, var(--border));
       --focus: var(--figma-color-border-selected, #0d99ff);
       --brand: var(--figma-color-bg-brand, #0d99ff);
       --brand-hover: var(--figma-color-bg-brand-hover, #007be5);
       --brand-soft: color-mix(in srgb, var(--brand) 14%, transparent);
+      --brand-text: color-mix(in srgb, var(--figma-color-text-brand, #007be5) 85%, var(--text));
       --on-brand: var(--figma-color-text-onbrand, #ffffff);
-      --ok: var(--figma-color-text-success, #007a3d);
+      --ok: color-mix(in srgb, var(--figma-color-text-success, #007a3d) 85%, var(--text));
       --ok-bg: color-mix(in srgb, var(--ok) 14%, transparent);
       --danger: color-mix(in srgb, var(--figma-color-text-danger, #dc3412) 85%, var(--text));
       --danger-bg: color-mix(in srgb, var(--figma-color-text-danger, #dc3412) 12%, transparent);
@@ -89,11 +90,16 @@
     .main {
       flex: 1;
       min-height: 0;
+      overflow-x: hidden;
+      overflow-y: auto;
+      scrollbar-width: thin;
+      scrollbar-color: var(--border-strong) transparent;
+    }
+    .main-inner {
       display: flex;
       flex-direction: column;
       gap: 12px;
-      padding: 12px 16px 14px;
-      overflow: hidden;
+      padding: 12px 16px;
     }
 
     /* Cards */
@@ -179,8 +185,6 @@
 
     /* Pages card */
     .pages-card {
-      flex: 1;
-      min-height: 0;
       display: flex;
       flex-direction: column;
     }
@@ -193,7 +197,8 @@
     .link-btn {
       border: 0;
       background: transparent;
-      color: var(--brand);
+      height: 20px;
+      color: var(--brand-text);
       font-size: 11px;
       line-height: 16px;
       font-weight: 600;
@@ -209,15 +214,13 @@
     }
 
     .pages-body {
-      flex: 1;
-      min-height: 0;
       display: flex;
       flex-direction: column;
     }
 
     /* Loading & empty states */
     .empty, .loading-state {
-      flex: 1;
+      min-height: 120px;
       display: flex;
       flex-direction: column;
       align-items: center;
@@ -261,8 +264,7 @@
     /* Reorderable pages list */
     .pages-list {
       list-style: none;
-      flex: 1;
-      min-height: 0;
+      max-height: 296px; /* about 5.4 rows: a cut-off row hints at scrolling */
       overflow-y: auto;
       border: 1px solid var(--border);
       border-radius: var(--radius);
@@ -282,12 +284,12 @@
     }
     .page-row:first-child { border-top: 0; }
     .page-row:hover { background: var(--bg-hover); }
-    .page-row.off { opacity: 0.5; }
+    .page-row.off .thumb { opacity: 0.45; }
+    .page-row.off .name { color: var(--text-2); }
     .page-row.dragging { opacity: 0.35; }
-    .page-row.over {
-      box-shadow: inset 0 2px 0 0 var(--brand), inset 0 -2px 0 0 var(--brand);
-      background: var(--brand-soft);
-    }
+    .page-row.over-before, .page-row.over-after { background: var(--brand-soft); }
+    .page-row.over-before { box-shadow: inset 0 2px 0 0 var(--brand); }
+    .page-row.over-after { box-shadow: inset 0 -2px 0 0 var(--brand); }
 
     .grip {
       color: var(--text-3);
@@ -363,17 +365,14 @@
 
     .arrows {
       display: flex;
-      gap: 2px;
-      opacity: 0;
-      transition: opacity 0.12s;
+      flex-direction: column;
+      flex-shrink: 0;
     }
-    .page-row:hover .arrows,
-    .page-row:focus-within .arrows { opacity: 1; }
-    .pages-list.disabled .arrows { opacity: 0; pointer-events: none; }
+    .pages-list.disabled .arrows { opacity: 0.3; pointer-events: none; }
 
     button.icon {
-      width: 22px;
-      height: 22px;
+      width: 24px;
+      height: 20px;
       border: 0;
       border-radius: 4px;
       background: transparent;
@@ -391,25 +390,16 @@
       opacity: 0.25;
       cursor: default;
     }
+    .pages-list.disabled button.icon:disabled { opacity: 1; } /* .arrows already fades them */
 
-    .badge {
-      min-width: 22px;
-      height: 20px;
-      padding: 0 6px;
-      border-radius: 4px;
-      background: var(--brand-soft);
-      color: var(--brand);
+    .page-num {
+      min-width: 20px;
+      color: var(--text-2);
       font-weight: 600;
       font-size: 11px;
-      line-height: 20px;
       text-align: center;
       font-variant-numeric: tabular-nums;
       flex-shrink: 0;
-    }
-    .page-row.off .badge {
-      background: var(--bg-2);
-      color: var(--text-3);
-      font-weight: 500;
     }
 
     /* Sticky footer */
@@ -417,13 +407,12 @@
       flex-shrink: 0;
       display: flex;
       flex-direction: column;
-      gap: 8px;
       padding: 12px 16px;
       border-top: 1px solid var(--border);
       background: var(--bg);
     }
-    .feedback { display: flex; flex-direction: column; gap: 6px; }
-    .feedback:empty { display: none; }
+    .feedback { display: flex; flex-direction: column; gap: 0; }
+    .progress-box, .status { margin-bottom: 8px; }
 
     /* Progress bar */
     .progress-box {
@@ -475,7 +464,7 @@
     /* Status banner */
     .status {
       display: flex;
-      align-items: center;
+      align-items: flex-start;
       gap: 6px;
       padding: 7px 10px;
       border-radius: var(--radius);
@@ -487,6 +476,7 @@
       border: 1px solid var(--border);
     }
     .status:empty { display: none; }
+    .status svg { margin-top: 1px; }
     .status span { min-width: 0; overflow-wrap: anywhere; }
     .status.ok {
       color: var(--ok);
@@ -548,6 +538,7 @@
       animation: spin 0.7s linear infinite;
     }
     .btn.busy .spinner { display: inline-block; }
+    .btn.busy .btn-icon { display: none; }
 
     @keyframes spin { to { transform: rotate(360deg); } }
     @keyframes shimmer {
@@ -579,61 +570,68 @@
   </header>
 
   <main class="main" id="main">
-    <section class="card output-card" aria-labelledby="outputTitle">
-      <div class="card-head">
-        <h2 class="card-title" id="outputTitle">Output</h2>
-        <div class="card-meta" id="preview-wrap">Saves as <strong id="preview-name">merged.pdf</strong></div>
-      </div>
-      <label class="field" id="field">
-        <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <path d="M3.5 1.5h4.5l3 3v7a1 1 0 0 1-1 1h-6.5a1 1 0 0 1-1-1v-9a1 1 0 0 1 1-1z"/>
-          <path d="M8 1.5v3h3"/>
-        </svg>
-        <input type="text" id="filename" value="merged" placeholder="merged" spellcheck="false" autocomplete="off" aria-label="File name" />
-        <span class="ext">.pdf</span>
-      </label>
-    </section>
-
-    <section class="card pages-card" aria-labelledby="pagesTitle">
-      <div class="card-head">
-        <h2 class="card-title" id="pagesTitle">Pages</h2>
-        <div class="pages-head-right">
-          <span class="card-meta" id="count"></span>
-          <button type="button" class="link-btn hidden" id="toggle-all">Deselect all</button>
+    <div class="main-inner" id="mainInner">
+      <section class="card output-card" aria-labelledby="outputTitle">
+        <div class="card-head">
+          <h2 class="card-title" id="outputTitle">File name</h2>
+          <div class="card-meta" id="preview-wrap">Saves as <strong id="preview-name">merged.pdf</strong></div>
         </div>
-      </div>
-      <div class="pages-body">
-        <div class="loading-state" id="loading">
-          <span class="spinner-inline" aria-hidden="true"></span>
-          <span>Reading selection…</span>
-        </div>
-        <div class="empty hidden" id="empty">
-          <svg width="20" height="20" viewBox="0 0 20 20" fill="none" aria-hidden="true">
-            <path d="M4.5 3.5l11 6.5-5 1.2-2.3 4.8z" stroke="currentColor" stroke-width="1.35" stroke-linejoin="round"/>
+        <label class="field" id="field">
+          <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M3.5 1.5h4.5l3 3v7a1 1 0 0 1-1 1h-6.5a1 1 0 0 1-1-1v-9a1 1 0 0 1 1-1z"/>
+            <path d="M8 1.5v3h3"/>
           </svg>
-          <div class="empty-title">No frames selected</div>
-          <div class="empty-text">Select one or more frames on the canvas to add them as pages.</div>
+          <input type="text" id="filename" value="merged" placeholder="merged" spellcheck="false" autocomplete="off" aria-label="File name" />
+          <span class="ext">.pdf</span>
+        </label>
+      </section>
+
+      <section class="card pages-card" aria-labelledby="pagesTitle">
+        <div class="card-head">
+          <h2 class="card-title" id="pagesTitle">Pages</h2>
+          <div class="pages-head-right">
+            <span class="card-meta" id="count"></span>
+            <button type="button" class="link-btn hidden" id="toggle-all">Deselect all</button>
+          </div>
         </div>
-        <ul class="pages-list hidden" id="list"></ul>
-      </div>
-    </section>
+        <div class="pages-body">
+          <div class="loading-state" id="loading">
+            <span class="spinner-inline" aria-hidden="true"></span>
+            <span>Reading selection…</span>
+          </div>
+          <div class="empty hidden" id="empty">
+            <svg width="20" height="20" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+              <path d="M4.5 3.5l11 6.5-5 1.2-2.3 4.8z" stroke="currentColor" stroke-width="1.35" stroke-linejoin="round"/>
+            </svg>
+            <div class="empty-title">No frames selected</div>
+            <div class="empty-text">Select one or more frames on the canvas to add them as pages.</div>
+          </div>
+          <ul class="pages-list hidden" id="list"></ul>
+        </div>
+      </section>
+    </div>
   </main>
 
   <footer class="footer" id="footer">
-    <div class="feedback" aria-live="polite">
+    <div class="feedback">
       <div class="progress-box hidden" id="progressBox">
         <div class="progress-head">
           <span class="progress-label" id="progressLabel">Exporting…</span>
           <span class="progress-pct" id="progressPct">0%</span>
         </div>
-        <div class="progress-track" id="progressBar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+        <div class="progress-track" id="progressBar" role="progressbar" aria-labelledby="progressLabel" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
           <div class="progress-fill" id="progressFill"></div>
         </div>
       </div>
-      <div class="status" id="status"></div>
+      <div role="status" aria-live="polite">
+        <div class="status" id="status"></div>
+      </div>
     </div>
     <button type="button" class="btn" id="merge" disabled>
       <span class="spinner" aria-hidden="true"></span>
+      <svg class="btn-icon" width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M7 1.75v6.5M4.25 5.75 7 8.5l2.75-2.75M2 9.5v1.75a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1V9.5"/>
+      </svg>
       <span class="btn-label" id="merge-label">Merge to PDF</span>
     </button>
   </footer>
