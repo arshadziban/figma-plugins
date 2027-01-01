@@ -4,11 +4,11 @@
 import { BLEND } from "./model";
 import type {
   DocModel, EffectModel, FontSample, GradientStop, GroupModel, LayerModel, LiveShape, Mat, MaskModel, Outline, PathData, PixelModel, Placed, PngModel,
-  ShapeFill, ShapeModel, StrokeModel, TextModel, TextRun, ToMain, ToUI, Warning,
+  OverlayModel, ShapeFill, ShapeModel, StrokeModel, TextModel, TextRun, ToMain, ToUI, Warning,
 } from "./model";
 import type { Box } from "./paths";
-import { IDENTITY, apply, ellipsePath, fitRadii, invert, mul, parseOutline, pathBounds, roundedRect, uprightBox } from "./paths";
-import { MAX_GROUP_DEPTH, MAX_PIXELS, MAX_SIDE } from "./photoshop";
+import { IDENTITY, apply, ellipsePath, fitRadii, invert, mul, parseOutline, pathBounds, roundedRect, shapeFromPath, uprightBox } from "./paths";
+import { MAX_FEATHER, MAX_GROUP_DEPTH, MAX_PIXELS, MAX_SIDE } from "./photoshop";
 import { LINE_ASCENT, LINE_DESCENT, textLines } from "./text";
 
 figma.showUI(__html__, { width: 360, height: 480, title: "Fig2PSD", themeColors: true });
@@ -128,10 +128,16 @@ type Picture = "figma" | "psd";
  */
 const FAINTEST = 1 / 255;
 
+/**
+ * The standard deviation of Figma's layer blur, as a part of its radius. Measured on Figma's own pictures of
+ * glows with radii from 130 to 444.
+ */
+const LAYER_BLUR = 0.42;
+
 /** Something painted: a box, or a blurred one. */
 interface Area {
   box: Box; // before blurring
-  soft: number; // the blur's standard deviation, which is half of Figma's blur radius; 0 is a hard edge
+  soft: number; // the blur's standard deviation; 0 is a hard edge
   alpha: number;
   limit?: Box; // what clips and masks leave of a blurred box. A hard one is simply cut.
 }
@@ -208,7 +214,7 @@ function withEffects(areas: Area[], n: Node, space: Mat, picture: Picture): Area
   let blur = 0;
   const [a, b, d, e] = toMat(n.absoluteTransform), turned = a < 0 || e < 0 || Math.abs(b) > 1e-4 || Math.abs(d) > 1e-4;
   for (const fx of activeEffects(n) as readonly any[]) {
-    if (fx.type === "LAYER_BLUR") blur = Math.hypot(blur, Math.max(fx.radius || 0, fx.startRadius || 0) / 2);
+    if (fx.type === "LAYER_BLUR") blur = Math.hypot(blur, Math.max(fx.radius || 0, fx.startRadius || 0) * LAYER_BLUR);
     if (fx.type !== "DROP_SHADOW") continue;
     // Photoshop has no negative spread, so there the shadow is larger.
     const spread = picture === "psd" ? Math.max(0, fx.spread || 0) : fx.spread || 0, soft = (fx.radius || 0) / 2;
@@ -484,7 +490,9 @@ interface Context {
 
 const VISIBLE_PAINT = (p: Paint) => p.visible !== false && (p.opacity ?? 1) > 0;
 const isShadow = (e: Effect): e is DropShadowEffect | InnerShadowEffect => (e.type === "DROP_SHADOW" || e.type === "INNER_SHADOW") && e.blendMode in BLEND;
-const activeEffects = (n: Node) => (n.effects ?? []).filter((e) => e.visible !== false);
+/** A blur of 0 is still in Figma's list but changes nothing, so it must not turn a layer into an image. */
+const isIdle = (e: Effect) => (e.type === "LAYER_BLUR" || e.type === "BACKGROUND_BLUR") && !(e.radius > 0) && !(((e as { startRadius?: number }).startRadius ?? 0) > 0);
+const activeEffects = (n: Node) => (n.effects ?? []).filter((e) => e.visible !== false && !isIdle(e));
 
 function documentMatrix(n: Node, c: Context): Mat {
   const t = n.absoluteTransform as Transform, s = c.scale;
@@ -606,6 +614,15 @@ function linearFill(p: GradientPaint, n: Node, c: Context): LinearFill | null {
   return { type: "linear", from, to: { x: from.x + ix / steep, y: from.y + iy / steep }, stops: gradientStops(p) };
 }
 
+/** Null when the gradient comes out oval or has no size; only round ones exist in Photoshop. */
+function radialFill(p: GradientPaint, n: Node, c: Context): Extract<ShapeFill, { type: "radial" }> | null {
+  const g = gradientMatrix(p, n, c);
+  if (!g) return null;
+  const x = Math.hypot(g[0], g[1]), y = Math.hypot(g[2], g[3]);
+  if (!(x > 1e-6) || Math.abs(x - y) > 0.01 * x || Math.abs(g[0] * g[2] + g[1] * g[3]) > 0.01 * x * x) return null;
+  return { type: "radial", centre: apply(g, 0.5, 0.5), radius: x / 2, stops: gradientStops(p) };
+}
+
 /** One paint on one outline; null when only Figma can draw it. */
 async function paintLayer(p: Paint, name: string, outline: Outline, n: Node, c: Context): Promise<ShapeModel | PixelModel | null> {
   const look = part(name, p.opacity ?? 1, p.blendMode && p.blendMode in BLEND ? p.blendMode : "NORMAL");
@@ -614,6 +631,8 @@ async function paintLayer(p: Paint, name: string, outline: Outline, n: Node, c: 
     const fill = linearFill(p, n, c);
     return fill && { ...look, kind: "shape", outline, fill };
   }
+  const round = p.type === "GRADIENT_RADIAL" ? radialFill(p, n, c) : null;
+  if (round) return { ...look, kind: "shape", outline, fill: round };
   if (p.type === "GRADIENT_RADIAL" || p.type === "GRADIENT_ANGULAR") {
     const matrix = gradientMatrix(p, n, c);
     return matrix && { ...look, kind: "pixels", outline, fill: { type: p.type === "GRADIENT_RADIAL" ? "radial" : "angular", matrix, stops: gradientStops(p) } };
@@ -690,23 +709,86 @@ function flatStrokes(strokes: Paint[]): Paint[] {
 const fade = (fill: ShapeFill, by: number): ShapeFill =>
   fill.type === "solid" ? { ...fill, alpha: (fill.alpha ?? 1) * by } : { ...fill, stops: fill.stops.map((s) => ({ ...s, alpha: s.alpha * by })) };
 
-/**
- * A fill and the stroke on top of it as one shape. Layer opacity fades both and overlapping paint adds
- * up, so it is only used when nothing overlaps; otherwise each part keeps an opacity of its own.
- */
-function joinStroke(fill: ShapeModel & { fill: ShapeFill }, stroke: StrokeModel, opacity: number): ShapeModel {
-  if (fill.opacity === 1) return { ...fill, stroke: { ...stroke, opacity } };
-  if (stroke.align === "OUTSIDE" && opacity <= fill.opacity) return { ...fill, stroke: { ...stroke, opacity: opacity / fill.opacity } };
-  return { ...fill, opacity: 1, fill: fade(fill.fill, fill.opacity), stroke: { ...stroke, opacity } };
+const isOpaque = (fill: ShapeFill) => (fill.type === "solid" ? (fill.alpha ?? 1) === 1 : fill.stops.every((s) => s.alpha === 1));
+
+/** A see-through stroke lying on an opaque fill, as the opaque colours the two make together. Null if those need a round gradient. */
+function blended(stroke: StrokeModel, opacity: number, fill: ShapeFill): StrokeModel | null {
+  const over = (under: RGB) => ({
+    r: under.r + (stroke.color.r - under.r) * opacity, g: under.g + (stroke.color.g - under.g) * opacity, b: under.b + (stroke.color.b - under.b) * opacity,
+  });
+  if (fill.type === "solid") return { ...stroke, opacity: 1, color: over(fill.color) };
+  const stops = fill.stops.map((s) => ({ ...s, color: over(s.color) }));
+  // Nearly the same all the way round: a plain colour looks alike on a stroke, and is easier to change.
+  const range = (["r", "g", "b"] as const).map((k) => [Math.min(...stops.map((s) => s.color[k])), Math.max(...stops.map((s) => s.color[k]))] as const);
+  if (range.every(([lo, hi]) => hi - lo <= 20 / 255)) {
+    const [r, g, b] = range.map(([lo, hi]) => (lo + hi) / 2);
+    return { ...stroke, opacity: 1, color: { r: r!, g: g!, b: b! } };
+  }
+  return fill.type === "linear" ? { ...stroke, opacity: 1, gradient: { ...fill, stops } } : null;
 }
 
-/** The layers a node's own fills and strokes need, bottom to top. */
-async function paintParts(n: Node, c: Context): Promise<PaintParts> {
+/**
+ * A fill and the stroke on top of it as one shape, or null if they need two. Checked in Photoshop 2020:
+ * - Its Fill setting fades a shape's fill and leaves the stroke alone. Blend modes that take Fill differently
+ *   (`inside`) get the opacity inside the fill instead.
+ * - Overlays cover a shape's own stroke, but not a Stroke layer style.
+ * - A see-through stroke cuts away the fill under it, where Figma lets the fill show through. On an opaque fill
+ *   the mixed colour looks the same. Anywhere else it takes a Stroke layer style that overprints.
+ */
+function joinStroke(fill: ShapeModel & { fill: ShapeFill }, stroke: StrokeModel, opacity: number, inside: boolean): ShapeModel | null {
+  const faded: ShapeModel = fill.opacity === 1 ? fill : inside ? { ...fill, opacity: 1, fill: fade(fill.fill, fill.opacity) } : { ...fill, opacity: 1, fillOpacity: fill.opacity };
+  const style = stroke.dashes.length || stroke.gradient ? null : { ...faded, edge: { ...stroke, opacity } };
+  if (fill.overlays) return style;
+  if (opacity === 1 || stroke.gradient) return { ...faded, stroke: { ...stroke, opacity } };
+  if (stroke.align === "OUTSIDE") {
+    // Nothing overlaps, so one Opacity can fade both.
+    return Math.abs(opacity - fill.opacity) < 1e-3 ? { ...fill, stroke: { ...stroke, opacity: 1 } } : { ...faded, stroke: { ...stroke, opacity } };
+  }
+  const mixed = stroke.align === "INSIDE" && fill.opacity === 1 && isOpaque(fill.fill) ? blended(stroke, opacity, fill.fill) : null;
+  return mixed ? { ...fill, stroke: mixed } : style;
+}
+
+/** Several fills as one shape: the lowest is its own, the others lie on it as Gradient Overlays. Null if some can't. */
+function stackedFills(fills: LayerModel[]): ShapeModel | null {
+  const [first, ...rest] = fills;
+  if (!rest.length || first?.kind !== "shape" || !first.fill || first.blend !== "NORMAL") return null;
+  const overlays = rest.flatMap((l): OverlayModel[] => (l.kind === "shape" && l.fill && l.blend === "NORMAL" ? [{ fill: l.fill, opacity: l.opacity }] : []));
+  if (overlays.length < rest.length) return null;
+  return { ...first, name: "Fill", opacity: 1, overlays, ...(first.opacity < 1 ? { fillOpacity: first.opacity } : {}) };
+}
+
+/** One differently filled part of a vector. */
+interface Region {
+  fills: readonly Paint[];
+  paths: PathData[];
+}
+
+/** The parts of a vector whose regions have their own fills, or null if they can't be told apart. */
+function regionsOf(n: Node): Region[] | null {
+  const network = n.type === "VECTOR" ? (n.vectorNetwork as VectorNetwork | undefined) : undefined;
+  const paths = toPaths(n.fillGeometry), regions = network?.regions ?? [];
+  if (!network || !regions.length || regions.length !== paths.length) return null;
+  const out: Region[] = [];
+  for (const [i, r] of regions.entries()) {
+    // Figma doesn't promise the two lists match, so the outline has to hold all of the region's corners.
+    const box = geometryBox(() => [paths[i]!]), corners = r.loops.flatMap((l) => l.flatMap((s) => [network.segments[s]!.start, network.segments[s]!.end])).map((v) => network.vertices[v]!);
+    if (!box || !corners.every((v) => within({ x0: v.x, y0: v.y, x1: v.x, y1: v.y }, grown(box, 0.5)))) return null;
+    out.push({ fills: r.fills ?? [], paths: [paths[i]!] });
+  }
+  return out;
+}
+
+/** The layers a node's own fills and strokes need, bottom to top. With a `region`, only that part's fills. */
+async function paintParts(n: Node, c: Context, region?: Region): Promise<PaintParts> {
   const out: PaintParts = { fills: [], strokes: [], unsupported: null };
   const matrix = documentMatrix(n, c);
-  if (n.fills && !Array.isArray(n.fills)) out.unsupported = "its regions have different fills";
-  const fills = Array.isArray(n.fills) ? (n.fills as Paint[]).filter(VISIBLE_PAINT) : [];
-  const outline: Outline = { paths: shapePaths(n), matrix };
+  const paints = region ? region.fills : n.fills;
+  if (paints && !Array.isArray(paints)) out.unsupported = "its regions have different fills";
+  const fills = Array.isArray(paints) ? (paints as Paint[]).filter(VISIBLE_PAINT) : [];
+  // Nothing shows through an opaque fill, so the ones under it would only be extra layers.
+  const covers = (p: Paint) => (p.opacity ?? 1) === 1 && isPlainBlend(p.blendMode) && (p.type === "SOLID" || (p.type === "GRADIENT_LINEAR" && p.gradientStops.every((s) => s.color.a === 1)));
+  fills.splice(0, Math.max(0, fills.map(covers).lastIndexOf(true)));
+  const outline: Outline = { paths: region?.paths ?? shapePaths(n), matrix };
   const shape = liveShape(n, c), live = shape ? { live: shape } : {};
   if (outline.paths.length) {
     for (const [i, p] of fills.entries()) {
@@ -715,6 +797,10 @@ async function paintParts(n: Node, c: Context): Promise<PaintParts> {
       else out.unsupported = `${paintName(p)} fill`;
     }
   }
+
+  const one = out.unsupported ? null : stackedFills(out.fills);
+  if (one) out.fills = [one];
+  if (region) return out;
 
   const strokes = flatStrokes((n.strokes ?? []).filter(VISIBLE_PAINT));
   if (n.strokeWeight === 0) return out;
@@ -742,8 +828,11 @@ async function paintParts(n: Node, c: Context): Promise<PaintParts> {
     const inset = (align === "INSIDE" ? width : align === "CENTER" ? width / 2 : 0) / c.scale;
     // A frame that clips draws its stroke over its children, so it can only move below ones it doesn't meet.
     if (!(await strokeCovered(n, c, inset))) {
-      out.fills[out.fills.length - 1] = joinStroke({ ...fill, fill: fill.fill }, stroke.stroke, stroke.opacity);
+      const filled = { ...fill, fill: fill.fill };
       out.strokes.shift();
+      const joined = joinStroke(filled, stroke.stroke, stroke.opacity, FILL_SENSITIVE.includes(n.blendMode ?? ""));
+      if (joined) out.fills[out.fills.length - 1] = joined;
+      else out.fills.push(stroke);
     }
   }
   return out;
@@ -752,14 +841,18 @@ async function paintParts(n: Node, c: Context): Promise<PaintParts> {
 /** Blend modes that Photoshop's Fill setting changes in a different way from Opacity. */
 const FILL_SENSITIVE = ["COLOR_BURN", "LINEAR_BURN", "COLOR_DODGE", "LINEAR_DODGE", "DIFFERENCE"];
 
+/** Photoshop's Fill leaves a shadow at full strength, where in Figma a fainter layer casts a fainter one. */
+const castBy = (layer: LayerModel, effects: EffectModel[]): EffectModel[] =>
+  layer.fillOpacity === undefined || layer.fillOpacity === 1 ? effects : effects.map((e) => ({ ...e, opacity: e.opacity * layer.fillOpacity! }));
+
 /** Puts a node's own settings on the one layer that stands for it. */
 function merge(layer: LayerModel, own: Look): LayerModel {
   const plain = own.blend === "PASS_THROUGH" || own.blend === "NORMAL";
   const blend = plain ? layer.blend : own.blend;
   // A fill's own opacity is Photoshop's Fill, unless that would leave a shadow or stroke at full strength.
-  const bare = layer.kind === "pixels" || (layer.kind === "shape" && !layer.stroke);
+  const bare = layer.kind === "pixels" || (layer.kind === "shape" && !layer.stroke && !layer.edge && !layer.overlays);
   if (bare && layer.opacity < 1 && !own.effects.length && !FILL_SENSITIVE.includes(blend)) return { ...layer, ...own, blend, fillOpacity: layer.opacity };
-  return { ...layer, ...own, opacity: own.opacity * layer.opacity, blend };
+  return { ...layer, ...own, effects: castBy(layer, own.effects), opacity: own.opacity * layer.opacity, blend };
 }
 
 /**
@@ -776,7 +869,31 @@ function group(own: Look, children: LayerModel[], depth: number, n: Node, c: Con
 
 const tooDeep = `it is nested more than ${MAX_GROUP_DEPTH} groups deep`;
 
+/** A vector with differently filled regions, as one shape for each. They only share a group if the vector has a look of its own. */
+async function convertRegions(n: Node, regions: Region[], depth: number, c: Context): Promise<LayerModel[] | null> {
+  if ((n.strokes ?? []).some(VISIBLE_PAINT)) return null;
+  const layers: LayerModel[] = [];
+  for (const [i, r] of regions.entries()) {
+    const { fills, unsupported } = await paintParts(n, c, r);
+    if (unsupported) return null;
+    layers.push(...fills.map((l) => ({ ...l, name: `${n.name} ${i + 1}` })));
+  }
+  const own = base(n, c);
+  if (own.opacity === 1 && isPlainBlend(own.blend) && !own.effects.length) return layers.map((l) => ({ ...l, visible: own.visible, locked: own.locked }));
+  return group(own, layers, depth, n, c);
+}
+
+/** A Stroke layer style lies over an inner shadow, like Figma's stroke; a shape's own stroke lies under it. */
+function strokeOnTop(l: LayerModel, own: Look): LayerModel {
+  if (l.kind !== "shape" || !l.fill || !l.stroke || l.stroke.dashes.length || l.stroke.gradient || !own.effects.some((e) => e.kind === "inner")) return l;
+  const { stroke, ...rest } = l;
+  return { ...rest, edge: stroke };
+}
+
 async function convertShape(n: Node, depth: number, c: Context): Promise<LayerModel[]> {
+  const regions = n.fills && !Array.isArray(n.fills) ? regionsOf(n) : null;
+  const split = regions && (await convertRegions(n, regions, depth, c));
+  if (split) return split;
   const { fills, strokes, unsupported } = await paintParts(n, c);
   if (unsupported) {
     const image = await asImage(n, c, unsupported);
@@ -786,7 +903,7 @@ async function convertShape(n: Node, depth: number, c: Context): Promise<LayerMo
   const layers = [...fills, ...strokes];
   if (!layers.length) return [];
   const own = base(n, c);
-  if (layers.length === 1) return [merge(layers[0]!, own)];
+  if (layers.length === 1) return [merge(strokeOnTop(layers[0]!, own), own)];
   const grouped = group(own, layers, depth, n, c);
   if (grouped) return grouped;
   const image = await asImage(n, c, tooDeep);
@@ -904,15 +1021,31 @@ async function convertText(n: Node, c: Context): Promise<LayerModel[]> {
 }
 
 /** A mask simple enough to be Photoshop paths. */
-function vectorMaskOf(n: Node, c: Context): Outline | null {
-  if (!SHAPES.has(n.type) || n.maskType === "LUMINANCE") return null;
+function vectorMaskOf(n: Node, c: Context, type: MaskType = n.maskType ?? "ALPHA"): Outline | null {
+  if (n.type === "GROUP") {
+    // A group around one shape, as in every pasted SVG with a clip path, masks like the shape.
+    const kids = ((n.children ?? []) as readonly Node[]).filter((k) => k.visible);
+    return kids.length === 1 && (type === "VECTOR" || ((n.opacity ?? 1) === 1 && !activeEffects(n).length)) ? vectorMaskOf(kids[0]!, c, type) : null;
+  }
+  if (!SHAPES.has(n.type) || type === "LUMINANCE") return null;
   const paths = shapePaths(n);
   if (!paths.length) return null;
   const outline = { paths, matrix: documentMatrix(n, c) };
-  if (n.maskType === "VECTOR") return outline;
+  if (type === "VECTOR") return outline;
   const fills = Array.isArray(n.fills) ? (n.fills as Paint[]).filter(VISIBLE_PAINT) : [];
   const solid = fills.some((p) => p.type === "SOLID" && (p.opacity ?? 1) === 1);
   return solid && !(n.strokes ?? []).some(VISIBLE_PAINT) && !activeEffects(n).length && (n.opacity ?? 1) === 1 ? outline : null;
+}
+
+/** Is a mask an upright box with all it covers inside it? Pasted SVGs are full of these. */
+async function cutsNothing(clip: Outline, covered: Node[], c: Context): Promise<boolean> {
+  const paths = parseOutline(clip), box = pathBounds(paths), live = shapeFromPath(paths), s = c.scale;
+  if (!box || live?.type !== "rect" || live.radii.some((r) => r > 0)) return false;
+  const space: Mat = [s, 0, 0, s, -c.origin.x * s, -c.origin.y * s];
+  for (const k of covered) {
+    if (k.visible && !(await paintAreas(k, space, c, "psd")).every((a) => within(extent(a), grown(box, 0.05)))) return false;
+  }
+  return true;
 }
 
 /** What one child became. A mask and the layers it covers are one entry, so they stay together. */
@@ -943,10 +1076,13 @@ async function convertChildren(n: Node, depth: number, c: Context): Promise<Laye
     // A mask covers the layers above it, up to the next mask.
     if (depth >= MAX_GROUP_DEPTH) throw new Error(tooDeep); // the container around it becomes an image
     const covered: Entry[] = [];
+    const clip = vectorMaskOf(kid, c);
+    const under: Node[] = [];
+    for (let k = i + 1; k < kids.length && !(kids[k]!.isMask && kids[k]!.visible); k++) under.push(kids[k]!);
+    if (clip && (await cutsNothing(clip, under, c))) continue; // the layers above it need no group
     while (i + 1 < kids.length && !(kids[i + 1]!.isMask && kids[i + 1]!.visible)) covered.push({ kid: kids[++i]!, layers: await convert(kids[i]!, depth + 1, c) });
     const masked = stacked(n, covered);
     if (!masked.length) continue;
-    const clip = vectorMaskOf(kid, c);
     const extra: Pick<GroupModel, "clip" | "mask"> = clip ? { clip } : { mask: await pixelMask(kid, c) };
     out.push({ kid, layers: group({ ...part(`${kid.name} (mask)`, 1, "PASS_THROUGH"), locked: !!kid.locked }, masked, depth, kid, c, extra)! });
   }
@@ -972,8 +1108,7 @@ function unsupportedFill(n: Node): string | null {
  * A container's own paint and children, bottom to top, without the group around them. `clip` is the mask
  * its content needs, and comes back if that group should carry it.
  */
-async function contents(n: Node, depth: number, c: Context, clip?: Outline): Promise<{ layers: LayerModel[]; clip?: Outline }> {
-  const { fills, strokes, unsupported } = await paintParts(n, c);
+async function contents(n: Node, depth: number, c: Context, { fills, strokes, unsupported }: PaintParts, clip?: Outline): Promise<{ layers: LayerModel[]; clip?: Outline }> {
   if (unsupported) c.warn(n, `lost its ${unsupported}: turning the frame into an image would lose its layers`);
   // The mask would cut off a stroke that reaches outside the frame, so then only the children are masked.
   const apart = !!clip && strokeOutside(n) && depth < MAX_GROUP_DEPTH;
@@ -986,25 +1121,117 @@ async function contents(n: Node, depth: number, c: Context, clip?: Outline): Pro
 
 const strokeOutside = (n: Node) => n.strokeAlign !== "INSIDE" && (n.strokes ?? []).some(VISIBLE_PAINT);
 
+const isPlainBlend = (blend: string | undefined) => !blend || blend === "PASS_THROUGH" || blend === "NORMAL";
+
+/** Does anything in here blend with what lies below it? Then a group set to Normal shows it differently from no group. */
+const blends = (n: Node): boolean =>
+  (Array.isArray(n.fills) && (n.fills as Paint[]).some((p) => !isPlainBlend(p.blendMode))) ||
+  (n.children ?? []).some((k) => !isPlainBlend((k as Node).blendMode) || blends(k as Node));
+
+/**
+ * Would a frame's shadows look different without the content that reaches outside it, whether or not the frame
+ * clips? A small bit sticking out, like a dot on a card's edge, disappears in a soft shadow.
+ */
+async function shapesShadow(n: Node, effects: EffectModel[], c: Context): Promise<boolean> {
+  const space = invert(toMat(n.absoluteTransform));
+  if (!space) return true;
+  const size = (b: Box | null) => (b ? Math.max(0, b.x1 - b.x0) * Math.max(0, b.y1 - b.y0) : 0);
+  const whole: Box = { x0: 0, y0: 0, x1: n.width, y1: n.height };
+  const corners = fitRadii(n.width, n.height, cornerRadii(n)).reduce((sum, r) => sum + (1 - Math.PI / 4) * r * r, 0);
+  let area = 0;
+  for (const a of await childAreas(n, space, c, "psd")) {
+    if (!outside(a, n, 0, true)) continue;
+    const past = size(extent(a)) - size(cut(extent(a), whole));
+    area += past > TOUCH ? past : Math.min(corners, size(extent(a))); // only past a rounded corner
+  }
+  if (!area) return false;
+  // A blurred dot is at most its area spread over the blur's: 2 * pi * deviation squared.
+  const darker = effects.reduce((sum, e) => sum + e.opacity * Math.min(1, area / (2 * Math.PI * Math.max(e.blur / c.scale / 2, 0.1) ** 2)), 0);
+  return darker > FAINT_SHADOW;
+}
+
+/** How much darker, as an opacity, a shadow may get at one point before anybody would see it. */
+const FAINT_SHADOW = 0.05;
+
+/**
+ * Can a frame do without a group, as a shape with its children loose above it? Only if that looks the same.
+ * A drop shadow can move to the shape if the shape is (nearly) opaque and holds all the content, so that the
+ * frame and its shape have the same silhouette. An inner shadow can't: on the shape it would lie under the children.
+ */
+async function looseFrame(n: Node, own: Look, { fills, strokes }: PaintParts, c: Context): Promise<boolean> {
+  if (!isFrame(n) || own.opacity < 1 || !isPlainBlend(own.blend) || (own.blend === "NORMAL" && blends(n))) return false;
+  if (!own.effects.length) return true;
+  const fill = fills[0];
+  if (fills.length !== 1 || strokes.length || fill?.kind !== "shape" || !fill.fill || fill.blend !== "NORMAL") return false;
+  const faintest = fill.fill.type === "solid" ? fill.fill.alpha ?? 1 : Math.min(...fill.fill.stops.map((s) => s.alpha));
+  return fill.opacity * (fill.fillOpacity ?? 1) * faintest >= NEARLY_OPAQUE && own.effects.every((e) => e.kind === "drop") && !(await shapesShadow(n, own.effects, c));
+}
+
+/**
+ * How opaque a frame must be to cast its content's shadow as well. Its content makes it denser where they
+ * overlap, which changes a shadow by at most this much less than 1, and mostly underneath the frame.
+ */
+const NEARLY_OPAQUE = 0.8;
+
+/** A group-less frame's paint, named after the frame and carrying its shadows. See `looseFrame`. */
+function framePaint(own: Look, paint: PaintParts): PaintParts {
+  const single = paint.fills.length + paint.strokes.length === 1;
+  const named = <T extends LayerModel>(l: T): T => ({ ...l, name: single || l.name === "Fill" ? own.name : `${own.name} ${l.name.toLowerCase()}` });
+  const fills = paint.fills.map(named);
+  if (own.effects.length) fills[0] = { ...fills[0]!, effects: castBy(fills[0]!, own.effects) };
+  return { ...paint, fills, strokes: paint.strokes.map(named) };
+}
+
 async function convertContainer(n: Node, depth: number, c: Context): Promise<LayerModel[]> {
   const unsupported = textNodesIn(n).length ? null : unsupportedFill(n);
   const flat = unsupported && (await asImage(n, c, unsupported));
   if (flat) return [flat];
+  // Nothing inside: the frame is just a shape, whatever its settings.
+  if (isFrame(n) && !(n.children ?? []).some((k) => k.visible || c.includeHidden)) return convertShape(n, depth, c);
   const own = base(n, c);
   const clip: Outline | undefined = (await clipNeeded(n, c)) ? { paths: shapePaths(n), matrix: documentMatrix(n, c) } : undefined;
-  const plain = own.opacity === 1 && (own.blend === "PASS_THROUGH" || own.blend === "NORMAL") && !own.effects.length && !clip;
+  const paint = await paintParts(n, c);
+  if (!clip && (await looseFrame(n, own, paint, c))) {
+    const { layers } = await contents(n, depth, c, framePaint(own, paint));
+    return layers.map((l) => ({ ...l, visible: l.visible && own.visible, locked: l.locked || own.locked }));
+  }
+  const plain = own.opacity === 1 && isPlainBlend(own.blend) && !own.effects.length && !clip;
   if (depth >= MAX_GROUP_DEPTH && !plain) {
     const image = await asImage(n, c, tooDeep);
     if (image) return [image];
   }
   // Contents that stay in this group are one level down; dissolved ones stay where they are.
   const inner = Math.min(depth + 1, MAX_GROUP_DEPTH);
-  const { layers, clip: mask } = await contents(n, inner, c, clip);
+  // Photoshop draws a group's inner shadow over everything in it, Figma draws the frame's stroke over the shadow.
+  const above = n.clipsContent && own.opacity === 1 && isPlainBlend(own.blend) && own.effects.some((e) => e.kind === "inner") && paint.fills.length && !strokeOutside(n);
+  const { layers, clip: mask } = await contents(n, inner, c, above ? { ...paint, strokes: [] } : paint, clip);
   const grouped = group(own, layers, depth, n, c, mask ? { clip: mask } : {});
-  if (grouped) return grouped;
+  if (grouped && !above) return grouped;
+  if (grouped) return [...grouped, ...paint.strokes.map((l) => ({ ...l, name: `${own.name} ${l.name.toLowerCase()}`, visible: l.visible && own.visible, locked: l.locked || own.locked }))];
   // Too deep, has a look of its own, and hidden, so Figma can't draw it: keep the layers, lose the look.
   c.warn(n, "lost its group opacity, effects or clipping: hidden layers can't be turned into images");
   return group({ ...own, opacity: 1, blend: "PASS_THROUGH", effects: [] }, layers, depth, n, c)!;
+}
+
+/**
+ * A blurred shape as a live shape with Photoshop's own soft edge (Properties > Masks > Feather), or null if
+ * that can't show it. Measured in Photoshop 2020: a Feather of r is a blur with a standard deviation of r, and
+ * it softens the shape's stroke as well.
+ */
+async function featheredShape(n: Node, depth: number, c: Context): Promise<LayerModel[] | null> {
+  const empty = isFrame(n) && !(n.children ?? []).some((k) => k.visible || c.includeHidden);
+  const blur = activeEffects(n).filter((e) => e.type !== "DROP_SHADOW" && e.type !== "BACKGROUND_BLUR");
+  if ((!SHAPES.has(n.type) && !empty) || blur.length !== 1 || blur[0]!.type !== "LAYER_BLUR" || (blur[0] as { blurType?: string }).blurType === "PROGRESSIVE") return null;
+  const feather = (blur[0] as BlurEffect).radius * LAYER_BLUR * c.scale;
+  if (feather > MAX_FEATHER) return null;
+  const warnings: [{ name: string }, string][] = [];
+  const layers = await convertShape(n, depth, { ...c, warn: (at, text) => void warnings.push([at, text]) });
+  if (!layers.length) return []; // nothing to blur
+  const [shape] = layers;
+  // A Stroke layer style would follow the soft edge instead of being softened.
+  if (layers.length !== 1 || shape?.kind !== "shape" || shape.edge) return null;
+  for (const w of warnings) c.warn(...w);
+  return [{ ...shape, feather }];
 }
 
 async function convertNode(n: Node, depth: number, c: Context): Promise<LayerModel[]> {
@@ -1013,6 +1240,8 @@ async function convertNode(n: Node, depth: number, c: Context): Promise<LayerMod
   if (effects.some((e) => e.type === "BACKGROUND_BLUR")) c.warn(n, "background blur was dropped");
   const hard = effects.find((e) => e.type !== "BACKGROUND_BLUR" && !isShadow(e));
   if (hard) {
+    const soft = await featheredShape(n, depth, c);
+    if (soft) return soft;
     const name = readable(hard.type);
     const image = textNodesIn(n).length ? null : await asImage(n, c, `${name} effect`);
     if (image) return [image];
@@ -1081,8 +1310,10 @@ async function frameLayers(n: Node, c: Context): Promise<LayerModel[]> {
   const own = base(n, c);
   // The canvas edge already crops an upright frame, so only its rounded corners need a real clip.
   const clip: Outline | undefined = (await clipNeeded(n, c, tilted(n))) ? { paths: shapePaths(n), matrix: documentMatrix(n, c) } : undefined;
-  const wrap = own.opacity < 1 || own.effects.length > 0 || (clip && !strokeOutside(n));
-  const { layers, clip: mask } = await contents(n, wrap ? 1 : 0, c, clip);
+  const paint = await paintParts(n, c);
+  const loose = own.effects.length > 0 && !clip && (await looseFrame(n, own, paint, c));
+  const wrap = own.opacity < 1 || (own.effects.length > 0 && !loose) || (clip && !strokeOutside(n));
+  const { layers, clip: mask } = await contents(n, wrap ? 1 : 0, c, wrap ? paint : framePaint(loose ? own : { ...own, effects: [] }, paint), clip);
   return wrap ? group({ ...own, visible: true }, layers, 0, n, c, mask ? { clip: mask } : {})! : layers;
 }
 

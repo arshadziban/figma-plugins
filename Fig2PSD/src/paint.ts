@@ -1,10 +1,10 @@
 // Draws the pixels a PSD has to carry for every layer, every mask and the whole document. Opacity,
 // blending and effects stay out of the layer pixels: those are separate, editable PSD properties.
-// The canvas comes from outside: the browser's in the plugin, @napi-rs/canvas in the tests.
+// The canvas comes from outside: the browser's, passed in by the UI.
 
 import { BLEND } from "./model";
 import type { DocModel, GradientStop, LayerModel, MaskModel, Mat, PixelFill, Placed, ShapeFill, StrokeModel, TextModel, Warning } from "./model";
-import { type Box, type ParsedPath, apply, invert, isPlainRect, parseOutline, pathBounds } from "./paths";
+import { type Box, type ParsedPath, apply, fitDashes, invert, isPlainRect, parseOutline, pathBounds } from "./paths";
 import { MAX_PIXELS, MAX_SIDE } from "./photoshop";
 import { layoutText } from "./text";
 
@@ -88,8 +88,8 @@ function trace(ctx: CanvasRenderingContext2D, { subs }: ParsedPath) {
 }
 
 /**
- * Draws one surface onto another. In canvas pixels, not document coordinates: @napi-rs/canvas, which
- * draws the samples, puts the image in the wrong place when a shifted origin meets a blend mode.
+ * Draws one surface onto another. In canvas pixels, not document coordinates: some canvases put the
+ * image in the wrong place when a shifted origin meets a blend mode.
  */
 function stamp(on: Surface, by: Surface, mode: GlobalCompositeOperation, alpha = 1) {
   const { ctx } = on;
@@ -119,6 +119,7 @@ function addStops(g: CanvasGradient, stops: GradientStop[]) {
 
 function vectorStyle(ctx: CanvasRenderingContext2D, fill: ShapeFill): string | CanvasGradient {
   if (fill.type === "solid") return css(fill.color, fill.alpha);
+  if (fill.type === "radial") return addStops(ctx.createRadialGradient(fill.centre.x, fill.centre.y, 0, fill.centre.x, fill.centre.y, fill.radius), fill.stops);
   const { from, to, stops } = fill;
   return addStops(ctx.createLinearGradient(from.x, from.y, to.x, to.y), stops);
 }
@@ -181,7 +182,9 @@ export function createPainter(env: CanvasEnv, doc: { width: number; height: numb
     ctx.lineCap = stroke.cap === "ROUND" ? "round" : stroke.cap === "SQUARE" ? "square" : "butt";
     ctx.lineJoin = stroke.join === "ROUND" ? "round" : stroke.join === "BEVEL" ? "bevel" : "miter";
     ctx.miterLimit = stroke.miterLimit;
-    ctx.setLineDash(stroke.dashes);
+    const fit = fitDashes(paths, stroke.dashes);
+    ctx.setLineDash(fit.dashes);
+    ctx.lineDashOffset = fit.offset;
     for (const p of paths) {
       trace(ctx, p);
       ctx.stroke();
@@ -293,8 +296,8 @@ export function createPainter(env: CanvasEnv, doc: { width: number; height: numb
     ctx.restore();
   };
 
-  /** One layer's own pixels; null if it has none. */
-  const paint = async (l: LayerModel): Promise<Surface | null> => {
+  /** One layer's own pixels; null if it has none. The PSD keeps `overlays` out of them, as layer styles. */
+  const paint = async (l: LayerModel, overlays = false): Promise<Surface | null> => {
     if (l.kind === "group") return null;
     if (l.kind === "png") return placedSurface(l.png);
     if (l.kind === "text") {
@@ -320,9 +323,24 @@ export function createPainter(env: CanvasEnv, doc: { width: number; height: numb
         s.ctx.fillStyle = vectorStyle(s.ctx, l.fill);
         fillPaths(s.ctx, paths);
       }
+      for (const o of overlays ? l.overlays ?? [] : []) {
+        s.ctx.globalAlpha = o.opacity;
+        s.ctx.fillStyle = vectorStyle(s.ctx, o.fill);
+        fillPaths(s.ctx, paths);
+        s.ctx.globalAlpha = 1;
+      }
       if (l.stroke) drawStroke(s, box, paths, l.stroke);
     }
     return s;
+  };
+
+  /** What Photoshop's Fill setting and Stroke layer style add to a shape; the PSD keeps them out of its pixels. */
+  const styled = (l: LayerModel): LayerModel => {
+    if (l.kind !== "shape" || !(l.stroke || l.edge || l.overlays)) return l;
+    const by = l.fillOpacity ?? 1, stroke = l.edge ?? l.stroke, { fill } = l;
+    const faded: ShapeFill | undefined = !fill || by === 1 ? fill
+      : fill.type === "solid" ? { ...fill, alpha: (fill.alpha ?? 1) * by } : { ...fill, stops: fill.stops.map((s) => ({ ...s, alpha: s.alpha * by })) };
+    return { ...l, ...(faded ? { fill: faded } : {}), ...(stroke ? { stroke } : {}), fillOpacity: 1 };
   };
 
   /** Flattens layers onto a surface. Used for masks, and for the document if Figma gave no image. */
@@ -330,13 +348,14 @@ export function createPainter(env: CanvasEnv, doc: { width: number; height: numb
     const { width, height } = target.canvas;
     const area: Box = { x0: target.left, y0: target.top, x1: target.left + width, y1: target.top + height };
     const keep = (s: Surface, by: Surface) => stamp(s, by, "destination-in");
-    for (const l of layers) {
-      if (!l.visible) continue;
+    for (const layer of layers) {
+      if (!layer.visible) continue;
+      const l = styled(layer);
       let s: Surface | null;
       if (l.kind === "group") {
         s = surface(area)!;
         await compose(s, l.children);
-      } else s = await paint(l);
+      } else s = await paint(l, true);
       if (!s) continue;
       if (l.kind === "pixels" || (l.kind === "group" && l.clip)) {
         const shape = surface({ x0: s.left, y0: s.top, x1: s.left + s.canvas.width, y1: s.top + s.canvas.height })!;

@@ -1,8 +1,7 @@
 // Every adjustable assumption about how Photoshop displays what Fig2PSD writes.
 //
-// NONE OF THESE HAVE BEEN CHECKED IN PHOTOSHOP. They come from reading the file format and ag-psd,
-// not from looking at a result. `npm run samples` writes PSDs that show each one against a guide;
-// adjust the values here (and only here) if Photoshop disagrees.
+// Each one says whether it was checked in Photoshop (2020, 21.2). The others come from reading the file format
+// and ag-psd. The README's Photoshop checklist covers them; adjust the values here (and only here) if Photoshop disagrees.
 
 import type { KeyDescriptorItem, UnitsValue } from "ag-psd";
 import type { LiveShape, StrokeModel } from "./model";
@@ -37,6 +36,9 @@ export const BOX_HEIGHT_PAD = 1;
  * Not checked in Photoshop.
  */
 export const MAX_GROUP_DEPTH = 10;
+
+/** The largest Feather Photoshop accepts, in px. */
+export const MAX_FEATHER = 1000;
 
 /**
  * Largest document side in px. Bigger exports are refused, because every layer needs its own pixels
@@ -77,8 +79,7 @@ export function shadowToPhotoshop({ x, y, blur, spread }: { x: number; y: number
 /**
  * Photoshop's gradient angle for a gradient running along (dx, dy). Figma's y axis points down and
  * Photoshop's angle is counter-clockwise, so 0 runs left to right and 90 runs bottom to top.
- * Adjust: flip the sign of `dy` if vertical gradients come out upside down.
- * Not checked in Photoshop.
+ * Checked in Photoshop 2020.
  */
 export function gradientAngle(dx: number, dy: number): number {
   return (Math.atan2(-dy || 0, dx) * 180) / Math.PI;
@@ -87,9 +88,7 @@ export function gradientAngle(dx: number, dy: number): number {
 /**
  * Length of the line Photoshop spreads a linear gradient over: through the centre of a w x h box, in
  * direction (dx, dy), cut where it meets the box edges. Figma's stops are remapped onto this line.
- * Adjust: if the colours of a DIAGONAL gradient sit too close together or too far apart, this is the
- * formula to change. Horizontal and vertical gradients don't depend on it.
- * Not checked in Photoshop; diagonals are an assumption.
+ * Checked in Photoshop 2020, diagonals included.
  */
 export function gradientSpan(w: number, h: number, dx: number, dy: number): number {
   const length = Math.hypot(dx, dy);
@@ -99,11 +98,28 @@ export function gradientSpan(w: number, h: number, dx: number, dy: number): numb
 }
 
 /**
- * Gradient options that `gradientSpan` relies on: aligned with the layer, at 100% scale.
- * Adjust: only together with `gradientSpan`.
- * Not checked in Photoshop.
+ * Gradient options that `gradientSpan` relies on: aligned with the layer, at 100% scale unless a gradient says otherwise.
+ * Checked in Photoshop 2020.
  */
 export const GRADIENT_PLACEMENT = { align: true, scale: 1 };
+
+/**
+ * How Photoshop lays a round gradient over a w x h box. Checked in Photoshop 2020: at 100% scale its radius
+ * is half the line of a linear gradient at the same angle, and its offset counts in box widths and heights.
+ * The Scale slider stops at 150%, so a large one is turned to the diagonal, which is the longest line.
+ */
+export function radialPlacement(w: number, h: number, radius: number): { angle: number; scale: number } {
+  const across = (2 * radius) / w;
+  if (across <= 1.5) return { angle: 0, scale: across };
+  return { angle: (Math.atan2(h, w) * 180) / Math.PI, scale: (2 * radius) / Math.hypot(w, h) };
+}
+
+/**
+ * Photoshop's gradient Smoothness, and what to multiply stop locations by. Checked in Photoshop 2020: 100%
+ * bends the colours by up to 13 of 255 steps, while 0% mixes them evenly like Figma. ag-psd multiplies every
+ * location by the smoothness, which loses them at 0; the lowest step above it, undone in the locations, doesn't.
+ */
+export const EVEN_GRADIENT = { smoothness: 1 / 4096, locations: 4096 };
 
 /**
  * How a see-through stroke is stored. Photoshop has no opacity slider for a shape's stroke, so

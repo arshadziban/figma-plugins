@@ -30,7 +30,15 @@ export type ShapeFill =
   // `alpha` fades only the fill, for a shape whose stroke has an opacity of its own.
   | { type: "solid"; color: RGB01; alpha?: number }
   // `from` and `to` are where the gradient is 0 and 1; colours run square to that line.
-  | { type: "linear"; from: Point; to: Point; stops: GradientStop[] };
+  | { type: "linear"; from: Point; to: Point; stops: GradientStop[] }
+  // A round one. Photoshop has no oval gradients, so those are painted.
+  | { type: "radial"; centre: Point; radius: number; stops: GradientStop[] };
+
+/** Another fill on top of a shape's own, as a Gradient Overlay layer style. */
+export interface OverlayModel {
+  fill: ShapeFill;
+  opacity: number;
+}
 
 export type PixelFill =
   | Extract<ShapeFill, { type: "linear" }>
@@ -103,7 +111,10 @@ export interface ShapeModel extends LayerBase {
   outline: Outline;
   live?: LiveShape;
   fill?: ShapeFill;
+  overlays?: OverlayModel[]; // bottom to top
   stroke?: StrokeModel;
+  edge?: StrokeModel; // a Stroke layer style over the fill, instead of `stroke`
+  feather?: number; // softens the whole shape, as the standard deviation of a blur in px
 }
 
 /** Painted pixels, cropped to `outline` (by a vector mask unless it is a plain upright rectangle). */

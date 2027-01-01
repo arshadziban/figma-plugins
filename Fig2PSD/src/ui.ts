@@ -4,7 +4,7 @@ import { resolveFonts, guessPs, type ResolvedFont } from "./fonts";
 import type { SelectedNode, ToMain, ToUI, Warning } from "./model";
 import { paintDocument, type CanvasEnv } from "./paint";
 import { toPsd, writePsd } from "./psd";
-import { buildZip, safeName } from "./zip";
+import { safeName } from "./names";
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const send = (m: ToMain) => parent.postMessage({ pluginMessage: m }, "*");
@@ -100,7 +100,7 @@ function render() {
 
   if (!busy) {
     button.disabled = !selectionLoaded || nodes.length === 0;
-    $("exportBtnLabel").textContent = nodes.length > 1 ? `Export ${nodes.length} PSDs as ZIP` : "Export PSD";
+    $("exportBtnLabel").textContent = nodes.length > 1 ? `Export ${nodes.length} PSD files` : "Export PSD";
   }
 
   if (!selectionLoaded) {
@@ -188,15 +188,17 @@ async function writeDocument(msg: Extract<ToUI, { type: "document" }>) {
   setProgress(sliceStart + sliceSpan, `Prepared ${msg.doc.name}${suffix}`);
 }
 
-function download(parts: Uint8Array[], type: string, filename: string) {
-  const url = URL.createObjectURL(new Blob(parts as BlobPart[], { type }));
+const SAVE_GAP = 500; // ms between two files
+
+function download(data: Uint8Array, filename: string) {
+  const url = URL.createObjectURL(new Blob([data as BlobPart], { type: "image/vnd.adobe.photoshop" }));
   const a = document.createElement("a");
   a.href = url;
   a.download = filename;
   document.body.appendChild(a);
   a.click();
   a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  setTimeout(() => URL.revokeObjectURL(url), 60_000); // a save can wait behind the one before it
 }
 
 async function finish(warnings: Warning[]) {
@@ -204,21 +206,14 @@ async function finish(warnings: Warning[]) {
     run.warnings.unshift(...warnings);
     const { files } = run;
     let saved = "";
-    if (files.length === 1) {
-      setProgress(98, `Saving ${files[0]!.name}…`);
+    for (const [i, f] of files.entries()) {
+      // Downloads started in the same instant can be dropped, so each gets a moment of its own.
+      if (i) await new Promise((r) => setTimeout(r, SAVE_GAP));
+      setProgress(95 + (5 * (i + 1)) / files.length, `Saving ${f.name}${files.length > 1 ? ` (${i + 1}/${files.length})` : ""}…`);
       await nextTick();
-      download([files[0]!.data], "image/vnd.adobe.photoshop", files[0]!.name);
-      setProgress(100, `Saved ${files[0]!.name}`);
-      saved = `Saved ${files[0]!.name}`;
-    } else if (files.length > 1) {
-      setProgress(95, "Creating ZIP archive…");
-      await nextTick();
-      const zip = buildZip(files);
-      setProgress(100, "Saving ZIP archive…");
-      await nextTick();
-      download(zip, "application/zip", "fig2psd-export.zip");
-      saved = `Saved ${files.length} PSDs as fig2psd-export.zip`;
+      download(f.data, f.name);
     }
+    if (files.length) saved = files.length > 1 ? `Exported ${files.length} separate PSD files` : `Saved ${files[0]!.name}`;
     setBusy(false);
     setStatus(saved || "Nothing could be exported", saved ? "ok" : "error");
     showReport();

@@ -1,7 +1,7 @@
 // Figma path strings to Photoshop knots, plus the small matrix and bounds helpers that go with them.
 
 import type { BezierPath } from "ag-psd";
-import type { Mat, Outline, PathData, Point } from "./model";
+import type { LiveShape, Mat, Outline, PathData, Point } from "./model";
 
 export const IDENTITY: Mat = [1, 0, 0, 1, 0, 0];
 
@@ -173,6 +173,36 @@ export function pathBounds(parsed: ParsedPath[]): Box | null {
   return isFinite(box.x0) ? box : null;
 }
 
+/** How long a path is, along its curves. */
+function pathLength({ knots, open }: SubPath): number {
+  let length = 0;
+  for (let i = 0; i < (open ? knots.length - 1 : knots.length); i++) {
+    const a = knots[i]!, b = knots[(i + 1) % knots.length]!;
+    let x = a[2], y = a[3];
+    for (let k = 1; k <= 32; k++) {
+      const t = k / 32, u = 1 - t, p = u * u * u, q = 3 * u * u * t, r = 3 * u * t * t, s = t * t * t;
+      const nx = p * a[2] + q * a[4] + r * b[0] + s * b[2], ny = p * a[3] + q * a[5] + r * b[1] + s * b[3];
+      length += Math.hypot(nx - x, ny - y);
+      x = nx;
+      y = ny;
+    }
+  }
+  return length;
+}
+
+/**
+ * Dashes the way Figma lays them: a line starts and ends with half a dash, and the pattern is stretched a
+ * little so that it fits a whole number of times. Figma does this between every two corners; here it is
+ * once for the whole path, so the dashes of a box can sit elsewhere than in Figma.
+ */
+export function fitDashes(parsed: ParsedPath[], dashes: number[]): { dashes: number[]; offset: number } {
+  const subs = parsed.flatMap((p) => p.subs), pattern = dashes.length % 2 ? [...dashes, ...dashes] : dashes;
+  const period = pattern.reduce((a, b) => a + b, 0), length = subs.length === 1 ? pathLength(subs[0]!) : 0;
+  if (!(period > 0)) return { dashes: [], offset: 0 };
+  const stretch = length > 0 ? length / (Math.max(1, Math.round(length / period)) * period) : 1;
+  return { dashes: pattern.map((d) => d * stretch), offset: (pattern[0]! * stretch) / 2 };
+}
+
 /** A single upright rectangle with square corners: its pixels need no mask. */
 export function isPlainRect(parsed: ParsedPath[]): boolean {
   const sub = parsed[0]?.subs[0];
@@ -190,6 +220,45 @@ export type Radii = [number, number, number, number];
 export function fitRadii(w: number, h: number, radii: Radii): Radii {
   const shrink = Math.min(1, w / (radii[0] + radii[1] || 1), w / (radii[2] + radii[3] || 1), h / (radii[0] + radii[3] || 1), h / (radii[1] + radii[2] || 1));
   return radii.map((r) => r * shrink) as Radii;
+}
+
+/**
+ * Recognises an upright rectangle, rounded rectangle or ellipse by its outline, whatever kind of layer drew it,
+ * such as a circle that was flattened to a vector. Every point of the outline has to lie on the shape.
+ */
+export function shapeFromPath(parsed: ParsedPath[]): LiveShape | undefined {
+  const sub = parsed[0]?.subs[0], box = pathBounds(parsed);
+  if (parsed.length !== 1 || parsed[0]!.subs.length !== 1 || !sub || sub.open || sub.knots.length < 3 || sub.knots.length > 12 || !box) return undefined;
+  const { x0, y0, x1, y1 } = box, w = x1 - x0, h = y1 - y0;
+  if (!(w > 0.5) || !(h > 0.5)) return undefined;
+  const tolerance = 0.05 + 0.0005 * Math.max(w, h); // a curve is not quite a circle arc
+  const points: Point[] = [];
+  sub.knots.forEach((a, i) => {
+    const b = sub.knots[(i + 1) % sub.knots.length]!;
+    for (let t = 0; t < 1; t += 0.125) {
+      const u = 1 - t, at = (p: number, q: number, r: number, s: number) => u * u * u * p + 3 * u * u * t * q + 3 * u * t * t * r + t * t * t * s;
+      points.push({ x: at(a[2], a[4], b[0], b[2]), y: at(a[3], a[5], b[1], b[3]) });
+    }
+  });
+
+  const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
+  if (points.every((p) => Math.abs(Math.hypot((p.x - cx) / (w / 2), (p.y - cy) / (h / 2)) - 1) * (Math.min(w, h) / 2) < tolerance)) return { type: "ellipse", box, radii: [0, 0, 0, 0] };
+
+  // A corner's radius is how far from it the two sides begin.
+  const on = (v: number, edge: number) => Math.abs(v - edge) < 0.02;
+  const radius = (x: number, y: number) => {
+    const beside = sub.knots.filter((k) => on(k[2], x)).map((k) => Math.abs(k[3] - y)), along = sub.knots.filter((k) => on(k[3], y)).map((k) => Math.abs(k[2] - x));
+    const a = Math.min(...beside), b = Math.min(...along);
+    return Math.abs(a - b) < tolerance ? (a + b < 0.04 ? 0 : (a + b) / 2) : NaN;
+  };
+  const radii: Radii = [radius(x0, y0), radius(x1, y0), radius(x1, y1), radius(x0, y1)];
+  if (!radii.every(isFinite)) return undefined;
+  const fits = (p: Point) => {
+    const left = p.x < cx, top = p.y < cy, r = radii[top ? (left ? 0 : 1) : left ? 3 : 2]!;
+    const dx = left ? p.x - x0 : x1 - p.x, dy = top ? p.y - y0 : y1 - p.y;
+    return dx < r && dy < r ? Math.abs(Math.hypot(r - dx, r - dy) - r) < tolerance : Math.min(dx, dy) < tolerance;
+  };
+  return points.every(fits) ? { type: "rect", box, radii } : undefined;
 }
 
 const ARC = 1 - 0.5522847498; // control point distance from the corner, for a quarter circle
