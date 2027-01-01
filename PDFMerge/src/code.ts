@@ -6,8 +6,9 @@ const EXPORTABLE = new Set(['FRAME', 'COMPONENT', 'INSTANCE', 'GROUP', 'SECTION'
 
 let cancelled = false;
 let busy = false;
+let selectionSeq = 0;
 
-figma.showUI(__html__, { width: 400, height: 620, themeColors: true });
+figma.showUI(__html__, { width: 400, height: 620, themeColors: true, title: 'PDFMerge' });
 
 function send(msg: MainToUi): void {
   figma.ui.postMessage(msg);
@@ -25,17 +26,31 @@ function selectedNodes(): SceneNode[] {
 const thumbed = new Set<string>();
 
 async function publishSelection(): Promise<void> {
+  const seq = ++selectionSeq;
   const nodes = selectedNodes();
-  const frames: FrameInfo[] = nodes.map((n) => ({ id: n.id, name: n.name, width: Math.round(n.width), height: Math.round(n.height) }));
+  const currentIds = new Set(nodes.map((n) => n.id));
+  for (const id of thumbed) {
+    if (!currentIds.has(id)) thumbed.delete(id);
+  }
+  const frames: FrameInfo[] = nodes.map((n) => ({
+    id: n.id,
+    name: n.name,
+    width: Math.round(n.width),
+    height: Math.round(n.height),
+  }));
   send({ type: 'selection', frames });
   for (const n of nodes) {
+    if (seq !== selectionSeq) return;
     if (thumbed.has(n.id)) continue;
     try {
       const bytes = await n.exportAsync({ format: 'PNG', constraint: { type: 'WIDTH', value: 96 } });
+      if (seq !== selectionSeq) return;
       thumbed.add(n.id);
       send({ type: 'thumb', id: n.id, bytes });
     } catch {
-      /* thumbnails are optional */
+      if (seq !== selectionSeq) return;
+      thumbed.add(n.id);
+      send({ type: 'thumb', id: n.id, bytes: null });
     }
   }
 }
@@ -85,7 +100,7 @@ async function collectLinks(root: SceneNode, ids: string[]): Promise<LinkInfo[]>
 }
 
 async function exportPages(ids: string[]): Promise<void> {
-  if (busy) return;
+  if (busy || ids.length === 0) return;
   busy = true;
   cancelled = false;
   try {
@@ -93,8 +108,16 @@ async function exportPages(ids: string[]): Promise<void> {
       if (cancelled) return;
       const node = await figma.getNodeByIdAsync(ids[i]!);
       if (!node || !EXPORTABLE.has(node.type)) throw new Error('A selected frame no longer exists.');
+      const percent = Math.round(5 + (i / ids.length) * 70);
+      const message =
+        ids.length > 1
+          ? `Exporting ${node.name} (${i + 1}/${ids.length})…`
+          : `Exporting ${node.name}…`;
+      send({ type: 'progress', message, percent });
       const bytes = await (node as SceneNode).exportAsync({ format: 'PDF' });
+      if (cancelled) return;
       const links = await collectLinks(node as SceneNode, ids);
+      if (cancelled) return;
       send({ type: 'page', index: i, total: ids.length, bytes, links });
     }
   } catch (e) {
@@ -105,9 +128,14 @@ async function exportPages(ids: string[]): Promise<void> {
 }
 
 figma.ui.onmessage = (msg: UiToMain) => {
-  if (msg.type === 'export') void exportPages(msg.ids);
-  else if (msg.type === 'cancel') cancelled = true;
-  else if (msg.type === 'close') figma.closePlugin();
+  if (msg.type === 'ready') {
+    thumbed.clear();
+    void publishSelection();
+  } else if (msg.type === 'export') {
+    void exportPages(msg.ids);
+  } else if (msg.type === 'cancel') {
+    cancelled = true;
+  } else if (msg.type === 'close') {
+    figma.closePlugin();
+  }
 };
-
-void publishSelection();

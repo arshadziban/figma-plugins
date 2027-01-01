@@ -184,11 +184,20 @@ export function isPlainRect(parsed: ParsedPath[]): boolean {
   });
 }
 
-/** Used when Figma gives no geometry for a box-shaped layer. Radii: top left, top right, bottom right, bottom left. */
-export function roundedRect(w: number, h: number, radii: [number, number, number, number] = [0, 0, 0, 0]): PathData {
+export type Radii = [number, number, number, number];
+
+/** Shrinks corner radii together until neighbours fit on their shared side. Top left, top right, bottom right, bottom left. */
+export function fitRadii(w: number, h: number, radii: Radii): Radii {
   const shrink = Math.min(1, w / (radii[0] + radii[1] || 1), w / (radii[2] + radii[3] || 1), h / (radii[0] + radii[3] || 1), h / (radii[1] + radii[2] || 1));
-  const [tl, tr, br, bl] = radii.map((r) => r * shrink) as [number, number, number, number];
-  const k = 1 - 0.5522847498; // control point distance from the corner, for a quarter circle
+  return radii.map((r) => r * shrink) as Radii;
+}
+
+const ARC = 1 - 0.5522847498; // control point distance from the corner, for a quarter circle
+
+/** Used when Figma gives no geometry for a box-shaped layer. Radii: top left, top right, bottom right, bottom left. */
+export function roundedRect(w: number, h: number, radii: Radii = [0, 0, 0, 0]): PathData {
+  const [tl, tr, br, bl] = fitRadii(w, h, radii);
+  const k = ARC;
   const corner = (r: number, c: string) => (r > 0 ? ` C ${c}` : "");
   return {
     rule: "NONZERO",
@@ -197,4 +206,26 @@ export function roundedRect(w: number, h: number, radii: [number, number, number
       ` L ${bl} ${h}${corner(bl, `${bl * k} ${h} 0 ${h - bl * k} 0 ${h - bl}`)}` +
       ` L 0 ${tl}${corner(tl, `0 ${tl * k} ${tl * k} 0 ${tl} 0`)} Z`,
   };
+}
+
+/** Used when Figma gives no geometry for a full ellipse. */
+export function ellipsePath(w: number, h: number): PathData {
+  const x = w / 2, y = h / 2, kx = x * ARC, ky = y * ARC;
+  return {
+    rule: "NONZERO",
+    data: `M ${w} ${y} C ${w} ${h - ky} ${w - kx} ${h} ${x} ${h} C ${kx} ${h} 0 ${h - ky} 0 ${y} C 0 ${ky} ${kx} 0 ${x} 0 C ${w - kx} 0 ${w} ${ky} ${w} ${y} Z`,
+  };
+}
+
+/** A w x h box after an upright matrix (quarter turns and flips), with each radius on the document corner it lands on. */
+export function uprightBox(m: Mat, w: number, h: number, radii: Radii): { box: Box; radii: Radii } {
+  const corners = [apply(m, 0, 0), apply(m, w, 0), apply(m, w, h), apply(m, 0, h)];
+  const xs = corners.map((p) => p.x), ys = corners.map((p) => p.y);
+  const box: Box = { x0: Math.min(...xs), y0: Math.min(...ys), x1: Math.max(...xs), y1: Math.max(...ys) };
+  const moved: Radii = [0, 0, 0, 0];
+  corners.forEach((p, i) => {
+    const left = p.x < (box.x0 + box.x1) / 2, top = p.y < (box.y0 + box.y1) / 2;
+    moved[top ? (left ? 0 : 1) : left ? 3 : 2] = radii[i]!;
+  });
+  return { box, radii: moved };
 }

@@ -2,76 +2,199 @@ import { PDFArray, PDFDict, PDFDocument, PDFName, PDFString } from 'pdf-lib';
 import type { PDFPage } from 'pdf-lib';
 import type { FrameInfo, LinkInfo, MainToUi, UiToMain } from './messages';
 
-const $ = <T extends HTMLElement>(id: string): T => document.getElementById(id) as T;
+const $ = <T extends HTMLElement = HTMLElement>(id: string): T => document.getElementById(id) as T;
 const post = (msg: UiToMain): void => parent.postMessage({ pluginMessage: msg }, '*');
+const esc = (s: string): string =>
+  s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
+const nextTick = (): Promise<void> => new Promise((r) => setTimeout(r, 0));
+
+type ThumbState = 'loading' | 'ready' | 'error';
 
 interface Row extends FrameInfo {
   checked: boolean;
   thumb?: string;
+  thumbState: ThumbState;
 }
 
 let rows: Row[] = [];
+let selectionLoaded = false;
+let pendingSelection: FrameInfo[] | null = null;
+const pendingThumbs = new Map<string, Uint8Array | null>();
 let pages: Uint8Array[] = [];
 let pageLinks: LinkInfo[][] = [];
 let working = false;
+let activeFileName = 'merged.pdf';
 
 const listEl = $<HTMLUListElement>('list');
+const loadingEl = $('loading');
+const emptyEl = $('empty');
+const fieldEl = $('field');
 const nameEl = $<HTMLInputElement>('filename');
 const mergeBtn = $<HTMLButtonElement>('merge');
 const mergeLabel = $('merge-label');
 const statusEl = $('status');
-const statusText = $('status-text');
 const countEl = $('count');
-const emptyEl = $('empty');
-const toolsEl = $('tools');
 const allBtn = $<HTMLButtonElement>('toggle-all');
-const progressEl = $('progress');
-const progressBar = $('progress-bar');
+const progressBoxEl = $('progressBox');
+const progressLabelEl = $('progressLabel');
+const progressPctEl = $('progressPct');
+const progressBarEl = $('progressBar');
+const progressFillEl = $('progressFill');
 const previewEl = $('preview-name');
+const previewWrapEl = $('preview-wrap');
+
+const STATUS_ICONS = {
+  ok: '<svg width="13" height="13" viewBox="0 0 12 12" fill="none" aria-hidden="true"><path d="m2.5 6.2 2.3 2.3 4.7-5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+  error:
+    '<svg width="13" height="13" viewBox="0 0 12 12" fill="none" aria-hidden="true"><circle cx="6" cy="6" r="4.8" stroke="currentColor" stroke-width="1.2"/><path d="M6 3.5v3M6 8.3v.2" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>',
+};
+
+const ICON = {
+  grip: '<svg width="12" height="12" viewBox="0 0 12 12" fill="currentColor" aria-hidden="true"><circle cx="4" cy="2.5" r="1"/><circle cx="8" cy="2.5" r="1"/><circle cx="4" cy="6" r="1"/><circle cx="8" cy="6" r="1"/><circle cx="4" cy="9.5" r="1"/><circle cx="8" cy="9.5" r="1"/></svg>',
+  up: '<svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7.5 6 4.5l3 3"/></svg>',
+  down: '<svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 4.5 6 7.5l3-3"/></svg>',
+  thumbFallback:
+    '<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.25" y="2.25" width="11.5" height="11.5" rx="2"/><path d="M2.5 11l3-3 2.5 2.5 2-2 3.5 3.5"/><circle cx="6" cy="5.75" r="1"/></svg>',
+};
 
 /** File name without illegal characters; always ends in .pdf. */
 function fileName(): string {
-  const base = nameEl.value.replace(/\.pdf$/i, '').replace(/[\\/:*?"<>|\u0000-\u001f]/g, '-').trim();
+  const base = nameEl.value
+    .replace(/\.pdf$/i, '')
+    .replace(/[\\/:*?"<>|\u0000-\u001f]/g, '-')
+    .trim();
   return (base || 'merged') + '.pdf';
 }
 
-type Kind = 'info' | 'error' | 'success';
-
-function setStatus(text: string, kind: Kind | boolean = 'info'): void {
-  const k: Kind = kind === true ? 'error' : kind === false ? 'info' : kind;
-  statusText.textContent = text;
-  statusEl.dataset.kind = k;
-  statusEl.hidden = !text;
+function updatePreview(): void {
+  const name = fileName();
+  previewEl.textContent = name;
+  previewWrapEl.title = `Saves as ${name}`;
 }
 
-function setProgress(done: number, total: number): void {
-  progressEl.hidden = total === 0;
-  progressBar.style.width = total ? `${Math.round((done / total) * 100)}%` : '0%';
+function setStatus(text: string, kind?: keyof typeof STATUS_ICONS): void {
+  statusEl.innerHTML = text ? (kind ? STATUS_ICONS[kind] : '') + `<span>${esc(text)}</span>` : '';
+  statusEl.className = 'status' + (kind ? ' ' + kind : '');
 }
 
-const ICON = {
-  grip: '<svg width="12" height="12" viewBox="0 0 12 12" fill="currentColor"><circle cx="4" cy="2.5" r="1"/><circle cx="8" cy="2.5" r="1"/><circle cx="4" cy="6" r="1"/><circle cx="8" cy="6" r="1"/><circle cx="4" cy="9.5" r="1"/><circle cx="8" cy="9.5" r="1"/></svg>',
-  up: '<svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7.5 6 4.5l3 3"/></svg>',
-  down: '<svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 4.5 6 7.5l3-3"/></svg>',
-};
+function setProgress(percent: number, label?: string): void {
+  const pct = Math.max(0, Math.min(100, Math.round(typeof percent === 'number' && !Number.isNaN(percent) ? percent : 0)));
+  progressFillEl.style.width = `${pct}%`;
+  progressBarEl.setAttribute('aria-valuenow', String(pct));
+  progressPctEl.textContent = `${pct}%`;
+  if (label) progressLabelEl.textContent = label;
+}
+
+function setBusy(on: boolean, label?: string): void {
+  working = on;
+  mergeBtn.classList.toggle('busy', on);
+  mergeBtn.setAttribute('aria-busy', String(on));
+  nameEl.disabled = on;
+  fieldEl.classList.toggle('disabled', on);
+  allBtn.disabled = on;
+  progressBoxEl.classList.toggle('hidden', !on);
+  listEl.classList.toggle('disabled', on);
+
+  if (on) {
+    mergeBtn.disabled = true;
+    mergeLabel.textContent = label || 'Merging…';
+    for (const li of Array.from(listEl.children) as HTMLElement[]) {
+      li.draggable = false;
+      li.querySelectorAll('input, button').forEach((ctrl) => {
+        (ctrl as HTMLInputElement | HTMLButtonElement).disabled = true;
+      });
+    }
+  } else {
+    setProgress(0, 'Exporting…');
+    if (pendingSelection !== null) {
+      const next = pendingSelection;
+      pendingSelection = null;
+      applySelection(next);
+    } else {
+      render();
+    }
+  }
+}
+
+function applyThumbToEl(thumbEl: HTMLElement, row: Row): void {
+  thumbEl.classList.remove('loading', 'fallback');
+  thumbEl.style.backgroundImage = '';
+  thumbEl.innerHTML = '';
+  if (row.thumbState === 'loading') {
+    thumbEl.classList.add('loading');
+  } else if (row.thumbState === 'ready' && row.thumb) {
+    thumbEl.style.backgroundImage = `url(${row.thumb})`;
+  } else {
+    thumbEl.classList.add('fallback');
+    thumbEl.innerHTML = ICON.thumbFallback;
+  }
+}
+
+function updateRowThumbInPlace(id: string, bytes: Uint8Array | null): void {
+  const row = rows.find((r) => r.id === id);
+  if (!row) {
+    pendingThumbs.set(id, bytes);
+    return;
+  }
+  if (row.thumb) {
+    URL.revokeObjectURL(row.thumb);
+    row.thumb = undefined;
+  }
+  if (bytes && bytes.byteLength > 0) {
+    row.thumb = URL.createObjectURL(new Blob([bytes.slice().buffer as ArrayBuffer], { type: 'image/png' }));
+    row.thumbState = 'ready';
+  } else {
+    row.thumbState = 'error';
+  }
+
+  for (const li of Array.from(listEl.children) as HTMLElement[]) {
+    if (li.dataset.id === id) {
+      const thumbEl = li.querySelector<HTMLElement>('.thumb');
+      if (thumbEl) applyThumbToEl(thumbEl, row);
+      break;
+    }
+  }
+}
 
 let dragFrom = -1;
 
 function move(from: number, to: number): void {
-  if (from === to || from < 0 || to < 0 || to >= rows.length) return;
+  if (working || from === to || from < 0 || to < 0 || to >= rows.length) return;
   const [item] = rows.splice(from, 1);
   rows.splice(to, 0, item!);
   render();
 }
 
 function render(): void {
+  updatePreview();
+
+  if (!selectionLoaded) {
+    loadingEl.classList.remove('hidden');
+    emptyEl.classList.add('hidden');
+    listEl.classList.add('hidden');
+    allBtn.classList.add('hidden');
+    countEl.textContent = '';
+    if (!working) {
+      mergeBtn.disabled = true;
+      mergeLabel.textContent = 'Merge to PDF';
+    }
+    return;
+  }
+
+  loadingEl.classList.add('hidden');
   listEl.textContent = '';
+
   let page = 0;
   rows.forEach((r, i) => {
     const li = document.createElement('li');
-    li.className = r.checked ? '' : 'off';
+    li.className = r.checked ? 'page-row' : 'page-row off';
+    li.dataset.id = r.id;
     li.draggable = !working;
     li.ondragstart = (e) => {
+      if (working) {
+        e.preventDefault();
+        return;
+      }
       dragFrom = i;
       li.classList.add('dragging');
       e.dataTransfer?.setData('text/plain', String(i));
@@ -82,12 +205,14 @@ function render(): void {
       listEl.querySelectorAll('.over').forEach((x) => x.classList.remove('over'));
     };
     li.ondragover = (e) => {
+      if (working) return;
       e.preventDefault();
       li.classList.add('over');
     };
     li.ondragleave = () => li.classList.remove('over');
     li.ondrop = (e) => {
       e.preventDefault();
+      li.classList.remove('over');
       move(dragFrom, i);
     };
 
@@ -107,7 +232,7 @@ function render(): void {
 
     const thumb = document.createElement('div');
     thumb.className = 'thumb';
-    if (r.thumb) thumb.style.backgroundImage = `url(${r.thumb})`;
+    applyThumbToEl(thumb, r);
 
     const meta = document.createElement('div');
     meta.className = 'meta';
@@ -126,6 +251,7 @@ function render(): void {
 
     const mk = (icon: string, title: string, delta: number): HTMLButtonElement => {
       const b = document.createElement('button');
+      b.type = 'button';
       b.className = 'icon';
       b.innerHTML = icon;
       b.title = title;
@@ -141,6 +267,7 @@ function render(): void {
     li.append(grip, cb, thumb, meta, arrows, badge);
     listEl.append(li);
   });
+
   update();
 }
 
@@ -148,14 +275,53 @@ function update(): void {
   const n = rows.filter((r) => r.checked).length;
   const has = rows.length > 0;
   countEl.textContent = has ? `${n} of ${rows.length} included` : '';
-  emptyEl.hidden = has;
-  listEl.hidden = !has;
-  toolsEl.hidden = !has;
+  emptyEl.classList.toggle('hidden', has);
+  listEl.classList.toggle('hidden', !has);
+  allBtn.classList.toggle('hidden', !has);
   allBtn.textContent = n === rows.length ? 'Deselect all' : 'Select all';
   allBtn.disabled = working;
-  previewEl.textContent = fileName();
-  mergeBtn.disabled = working || n === 0;
-  mergeLabel.textContent = working ? 'Merging…' : n > 0 ? `Merge ${n} page${n === 1 ? '' : 's'}` : 'Merge to PDF';
+  updatePreview();
+  if (!working) {
+    mergeBtn.disabled = n === 0;
+    mergeLabel.textContent = n > 0 ? `Merge ${n} page${n === 1 ? '' : 's'}` : 'Merge to PDF';
+  }
+}
+
+function applySelection(frames: FrameInfo[]): void {
+  selectionLoaded = true;
+  const nextIds = new Set(frames.map((f) => f.id));
+  for (const r of rows) {
+    if (!nextIds.has(r.id) && r.thumb) {
+      URL.revokeObjectURL(r.thumb);
+    }
+  }
+
+  const old = new Map(rows.map((r) => [r.id, r]));
+  // Keep the user's manual order for frames that stay selected; new ones follow in canvas order.
+  const kept = rows.filter((r) => nextIds.has(r.id)).map((r) => r.id);
+  const byId = new Map(frames.map((f) => [f.id, f]));
+  const order = [...kept, ...frames.map((f) => f.id).filter((id) => !kept.includes(id))];
+
+  rows = order.map((id) => {
+    const f = byId.get(id)!;
+    const prev = old.get(id);
+    if (prev) {
+      return { ...f, checked: prev.checked, thumb: prev.thumb, thumbState: prev.thumbState };
+    }
+    if (pendingThumbs.has(id)) {
+      const bytes = pendingThumbs.get(id) ?? null;
+      if (bytes && bytes.byteLength > 0) {
+        const thumb = URL.createObjectURL(new Blob([bytes.slice().buffer as ArrayBuffer], { type: 'image/png' }));
+        return { ...f, checked: true, thumb, thumbState: 'ready' };
+      }
+      return { ...f, checked: true, thumbState: 'error' };
+    }
+    return { ...f, checked: true, thumbState: 'loading' };
+  });
+  pendingThumbs.clear();
+
+  if (!working && !statusEl.classList.contains('error')) setStatus('');
+  render();
 }
 
 /** Existing link annotations of a page, with the URI they open (if any). */
@@ -185,13 +351,22 @@ function addLinkAnnot(out: PDFDocument, page: PDFPage, rect: number[], action: R
   else page.node.set(PDFName.of('Annots'), out.context.obj([ref]));
 }
 
-async function merge(): Promise<void> {
+async function merge(targetFileName: string): Promise<void> {
   const out = await PDFDocument.create();
-  for (const bytes of pages) {
-    const src = await PDFDocument.load(bytes);
+  const total = Math.max(pages.length, 1);
+
+  for (let i = 0; i < pages.length; i++) {
+    const pct = Math.round(75 + (i / total) * 15);
+    setProgress(pct, pages.length > 1 ? `Merging page ${i + 1} of ${pages.length}…` : 'Merging page…');
+    await nextTick();
+    const src = await PDFDocument.load(pages[i]!);
     const copied = await out.copyPages(src, src.getPageIndices());
     copied.forEach((p) => out.addPage(p));
   }
+
+  setProgress(92, 'Updating links…');
+  await nextTick();
+
   const outPages = out.getPages();
   outPages.forEach((page, i) => {
     const { height } = page.getSize();
@@ -221,37 +396,48 @@ async function merge(): Promise<void> {
       }
     }
   });
+
+  setProgress(96, 'Saving PDF…');
+  await nextTick();
   const data = await out.save();
+
+  setProgress(100, 'Downloading…');
+  await nextTick();
   const blob = new Blob([data.slice().buffer as ArrayBuffer], { type: 'application/pdf' });
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
-  a.download = fileName();
+  a.download = targetFileName;
   document.body.append(a);
   a.click();
   a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 10000);
-  setStatus(`Saved ${a.download} · ${out.getPageCount()} pages`, 'success');
+
+  const pageCount = out.getPageCount();
+  setStatus(`Saved ${targetFileName} · ${pageCount} page${pageCount === 1 ? '' : 's'}`, 'ok');
 }
 
 mergeBtn.onclick = () => {
+  if (working) return;
   const ids = rows.filter((r) => r.checked).map((r) => r.id);
   if (!ids.length) return;
   pages = [];
   pageLinks = [];
-  working = true;
-  setStatus('Exporting pages…');
-  setProgress(0, ids.length);
-  render();
+  activeFileName = fileName();
+  setStatus('');
+  setBusy(true, ids.length > 1 ? `Merging ${ids.length} pages…` : 'Merging…');
+  setProgress(2, 'Preparing export…');
   post({ type: 'export', ids });
 };
 
 allBtn.onclick = () => {
+  if (working) return;
   const all = rows.some((r) => !r.checked);
   rows.forEach((r) => (r.checked = all));
   render();
 };
-nameEl.oninput = () => (previewEl.textContent = fileName());
+
+nameEl.oninput = () => updatePreview();
 nameEl.onkeydown = (e) => {
   if (e.key === 'Enter' && !mergeBtn.disabled) mergeBtn.click();
 };
@@ -259,47 +445,41 @@ nameEl.onkeydown = (e) => {
 onmessage = async (event) => {
   const msg = event.data.pluginMessage as MainToUi | undefined;
   if (!msg) return;
+
   if (msg.type === 'selection') {
-    const old = new Map(rows.map((r) => [r.id, r]));
-    // Keep the user's manual order for frames that stay selected; new ones follow in canvas order.
-    const kept = rows.filter((r) => msg.frames.some((f) => f.id === r.id)).map((r) => r.id);
-    const byId = new Map(msg.frames.map((f) => [f.id, f]));
-    const order = [...kept, ...msg.frames.map((f) => f.id).filter((id) => !kept.includes(id))];
-    rows = order.map((id) => {
-      const f = byId.get(id)!;
-      const prev = old.get(id);
-      return { ...f, checked: prev ? prev.checked : true, thumb: prev?.thumb };
-    });
-    if (!working && statusEl.dataset.kind !== 'error') setStatus('');
-    render();
-  } else if (msg.type === 'thumb') {
-    const row = rows.find((r) => r.id === msg.id);
-    if (row) {
-      row.thumb = URL.createObjectURL(new Blob([msg.bytes.slice().buffer as ArrayBuffer], { type: 'image/png' }));
-      if (!working) render();
+    if (working) {
+      pendingSelection = msg.frames;
+    } else {
+      applySelection(msg.frames);
     }
+  } else if (msg.type === 'thumb') {
+    updateRowThumbInPlace(msg.id, msg.bytes);
+  } else if (msg.type === 'progress') {
+    if (working) setProgress(msg.percent, msg.message);
   } else if (msg.type === 'page') {
+    if (!working) return;
     pages.push(msg.bytes);
     pageLinks.push(msg.links);
-    setStatus(`Exporting pages… ${msg.index + 1} of ${msg.total}`);
-    setProgress(msg.index + 1, msg.total);
+    const pct = Math.round(5 + ((msg.index + 1) / msg.total) * 70);
+    setProgress(pct, msg.total > 1 ? `Exported ${msg.index + 1} of ${msg.total} pages…` : 'Exported page…');
     if (pages.length === msg.total) {
-      setStatus('Merging…');
       try {
-        await merge();
+        await merge(activeFileName);
       } catch (e) {
         setStatus(`Merge failed: ${e instanceof Error ? e.message : String(e)}`, 'error');
+      } finally {
+        pages = [];
+        pageLinks = [];
+        setBusy(false);
       }
-      working = false;
-      setProgress(0, 0);
-      render();
     }
   } else if (msg.type === 'error') {
-    working = false;
-    setProgress(0, 0);
-    setStatus(msg.message, true);
-    render();
+    pages = [];
+    pageLinks = [];
+    setBusy(false);
+    setStatus(msg.message, 'error');
   }
 };
 
 render();
+post({ type: 'ready' });

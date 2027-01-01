@@ -4,6 +4,9 @@
 // not from looking at a result. `npm run samples` writes PSDs that show each one against a guide;
 // adjust the values here (and only here) if Photoshop disagrees.
 
+import type { KeyDescriptorItem, UnitsValue } from "ag-psd";
+import type { LiveShape, StrokeModel } from "./model";
+
 /**
  * Where Photoshop puts the first baseline of box text: the distance from the box top to the first
  * baseline, as a fraction of the largest font size on the first line.
@@ -101,3 +104,41 @@ export function gradientSpan(w: number, h: number, dx: number, dy: number): numb
  * Not checked in Photoshop.
  */
 export const GRADIENT_PLACEMENT = { align: true, scale: 1 };
+
+/**
+ * How a see-through stroke is stored. Photoshop has no opacity slider for a shape's stroke, so
+ * "gradient" writes a same-colour gradient with opacity stops, which can be seen and edited there.
+ * "opacity" writes the stroke's stored opacity value instead. Only one of them is ever used.
+ * Adjust: switch to "opacity" if see-through strokes look wrong over their fill.
+ * Not checked in Photoshop.
+ */
+export const TRANSLUCENT_STROKE: "gradient" | "opacity" = "gradient";
+
+/**
+ * What makes a path a live shape, with editable W, H and corner radii. Types: 1 rectangle, 2 rounded
+ * rectangle, 5 ellipse. The box and radii are document pixels, which a resolution of 72 keeps 1:1.
+ * Adjust: if a shape draws but shows no radius fields, add `keyOriginBoxCorners` (the four corners,
+ * clockwise from the top left) and an identity `transform` of [1, 0, 0, 1, 0, 0].
+ * Not checked in Photoshop.
+ */
+export function liveOrigin({ type, box, radii }: LiveShape): KeyDescriptorItem {
+  const px = (value: number): UnitsValue => ({ units: "Pixels", value });
+  const rounded = type === "rect" && radii.some((r) => r > 0);
+  return {
+    keyOriginType: type === "ellipse" ? 5 : rounded ? 2 : 1,
+    keyOriginResolution: 72,
+    keyOriginShapeBoundingBox: { top: px(box.y0), left: px(box.x0), bottom: px(box.y1), right: px(box.x1) },
+    ...(rounded ? { keyOriginRRectRadii: { topLeft: px(radii[0]), topRight: px(radii[1]), bottomRight: px(radii[2]), bottomLeft: px(radii[3]) } } : {}),
+  };
+}
+
+/**
+ * The box Photoshop lays a stroke's gradient over: the path's box, grown by how far the stroke
+ * reaches outside it.
+ * Adjust: return `box` unchanged if gradient strokes come out stretched or shifted.
+ * Not checked in Photoshop.
+ */
+export function gradientStrokeBox(box: LiveShape["box"], stroke: Pick<StrokeModel, "align" | "width">): LiveShape["box"] {
+  const r = stroke.align === "INSIDE" ? 0 : stroke.align === "CENTER" ? stroke.width / 2 : stroke.width;
+  return { x0: box.x0 - r, y0: box.y0 - r, x1: box.x1 + r, y1: box.y1 + r };
+}

@@ -382,7 +382,7 @@ await check('solid fill, opacity and blend mode', async () => {
   ])]);
   const a = find(psd, 'A');
   assert.deepEqual(rgbOf(a.vectorFill.color), [0x24, 0x59, 0xd6]);
-  assert.ok(near(a.opacity, 0.25, 0.005) && a.blendMode === 'multiply');
+  assert.ok(near(a.opacity, 0.5, 0.005) && near(a.fillOpacity, 0.5, 0.005) && a.blendMode === 'multiply');
   assert.equal(pixel(a, 5, 5)[3], 255, 'opacity is not baked into the pixels');
   assert.ok(find(psd, 'G').blendMode === 'screen' && near(find(psd, 'G').opacity, 0.4, 0.005));
 });
@@ -416,7 +416,8 @@ await check('strokes: one shape when simple, outlined when not', async () => {
     node('VECTOR', 'Arrow', 0, 300, 50, 10, { strokes: [solid('000000')], strokeCap: 'ARROW_LINES', strokeGeometry: outline }),
   ])]);
   const s = find(psd, 'Simple').vectorStroke;
-  assert.deepEqual([s.lineWidth.value, s.lineAlignment, s.lineJoinType, s.opacity], [5, 'outside', 'round', 0.5]);
+  assert.deepEqual([s.lineWidth.value, s.lineAlignment, s.lineJoinType, s.opacity], [5, 'outside', 'round', 1]);
+  assert.deepEqual(s.content.opacityStops.map((o) => o.opacity), [0.5, 0.5]);
   assert.deepEqual(s.lineDashSet.map((d) => d.value), [2, 1]);
   const sides = find(psd, 'Sides');
   assert.deepEqual(sides.children.map((l) => l.name), ['Fill', 'Stroke']);
@@ -424,6 +425,595 @@ await check('strokes: one shape when simple, outlined when not', async () => {
   const line = find(psd, 'Line');
   assert.ok(line.vectorMask.paths[0].open && line.vectorStroke.fillEnabled === false && painted(line.imageData));
   assert.ok(find(psd, 'Arrow').vectorFill && !find(psd, 'Arrow').vectorStroke);
+});
+// ---- Strokes on shapes, live shapes and opacity -------------------------------
+
+const K = 0.5522847498;
+const oval = (w, h) => [{ windingRule: 'NONZERO', data: `M ${w} ${h / 2} C ${w} ${(h / 2) * (1 + K)} ${(w / 2) * (1 + K)} ${h} ${w / 2} ${h} C ${(w / 2) * (1 - K)} ${h} 0 ${(h / 2) * (1 + K)} 0 ${h / 2} C 0 ${(h / 2) * (1 - K)} ${(w / 2) * (1 - K)} 0 ${w / 2} 0 C ${(w / 2) * (1 + K)} 0 ${w} ${(h / 2) * (1 - K)} ${w} ${h / 2} Z` }];
+const ellipse = (name, x, y, w, h, hex, props = {}) => node('ELLIPSE', name, x, y, w, h, { fills: hex ? [solid(hex)] : [], fillGeometry: oval(w, h), ...props });
+const SIDES = [{ windingRule: 'NONZERO', data: 'M 0 0 L 50 0 L 50 4 L 0 4 Z' }]; // what Figma gives for an outlined stroke
+const line = (props = {}) => ({ strokes: [solid('000000')], strokeWeight: 4, strokeGeometry: SIDES, ...props });
+const canvas = (...kids) => frame('F', 0, 0, 800, 800, kids);
+/** One layer with both parts, or only a stroke. */
+const isOne = (psd, name, filled = true) => {
+  const l = find(psd, name);
+  assert.ok(!l.children && l.vectorStroke?.strokeEnabled, `${name} is one shape with a stroke`);
+  assert.equal(l.vectorStroke.fillEnabled, filled, `${name} fill`);
+  return l;
+};
+const origin = (l) => l.vectorOrigination?.keyDescriptorList[0];
+const boxOf = (l) => ['left', 'top', 'right', 'bottom'].map((k) => origin(l).keyOriginShapeBoundingBox[k].value);
+const radiiOf = (l) => ['topLeft', 'topRight', 'bottomRight', 'bottomLeft'].map((k) => origin(l).keyOriginRRectRadii[k].value);
+
+await check('an ordinary stroke profile stays attached, other profiles and brushes do not', async () => {
+  const { psd } = await run([canvas(
+    rect('Uniform', 0, 0, 50, 50, 'FF0000', line({ variableWidthStrokeProperties: { widthProfile: 'UNIFORM' } })),
+    rect('Wedge', 100, 0, 50, 50, 'FF0000', line({ variableWidthStrokeProperties: { widthProfile: 'WEDGE' } })),
+    rect('Basic', 200, 0, 50, 50, 'FF0000', line({ variableWidthStrokeProperties: null, complexStrokeProperties: { type: 'BASIC' } })),
+    rect('Brush', 300, 0, 50, 50, 'FF0000', line({ complexStrokeProperties: { type: 'BRUSH' } })),
+  )]);
+  isOne(psd, 'Uniform');
+  isOne(psd, 'Basic');
+  for (const name of ['Wedge', 'Brush']) {
+    assert.deepEqual(find(psd, name).children.map((l) => [l.name, !!l.vectorStroke, !!l.vectorOrigination]), [['Fill', false, true], ['Stroke', false, false]]);
+  }
+});
+await check('rectangles and circles keep solid and gradient strokes at every position', async () => {
+  const kinds = { INSIDE: 'inside', CENTER: 'center', OUTSIDE: 'outside' }, kids = [];
+  for (const align of Object.keys(kinds)) {
+    for (const [kind, paint] of [['solid', solid('000000')], ['gradient', gradient('GRADIENT_LINEAR', RIGHT)]]) {
+      const look = line({ strokeAlign: align, strokes: [paint] });
+      kids.push(rect(`Rect ${align} ${kind}`, 100, 100, 50, 50, 'FFE08A', look), ellipse(`Circle ${align} ${kind}`, 100, 100, 50, 50, 'FFE08A', look));
+      kids.push(rect(`Rect ${align} ${kind} only`, 100, 100, 50, 50, null, look), ellipse(`Circle ${align} ${kind} only`, 100, 100, 50, 50, null, { ...look, fillGeometry: [] }));
+    }
+  }
+  const { psd, warnings } = await run([canvas(...kids)]);
+  assert.deepEqual(warnings, []);
+  assert.equal(psd.children.length, kids.length);
+  for (const l of psd.children) {
+    isOne(psd, l.name, !l.name.endsWith('only'));
+    const s = l.vectorStroke, [shape, align] = l.name.split(' ');
+    assert.deepEqual([s.lineAlignment, s.lineWidth.value, s.opacity], [kinds[align], 4, 1]);
+    assert.equal(s.content.type, l.name.includes('gradient') ? 'solid' : 'color', `${l.name}: content`);
+    assert.equal(origin(l).keyOriginType, shape === 'Rect' ? 1 : 5);
+    assert.ok(nearAll(boxOf(l), [100, 100, 150, 150]), `${l.name}: ${boxOf(l)}`);
+  }
+  assert.equal(find(psd, 'Circle INSIDE solid only').vectorMask.paths[0].knots.length, 4);
+  // The gradient runs over the path's box. Outside, the stroke reaches further and the ends are held.
+  const stops = (name) => find(psd, name).vectorStroke.content.colorStops.map((s) => s.location);
+  assert.ok(nearAll(stops('Rect INSIDE gradient'), [0, 1], 0.001));
+  assert.ok(nearAll(stops('Rect OUTSIDE gradient'), [0, 4 / 58, 54 / 58, 1], 0.001), `${stops('Rect OUTSIDE gradient')}`);
+  const l = find(psd, 'Rect INSIDE gradient');
+  assert.ok(pixel(l, 1, 25)[0] > 230 && pixel(l, 48, 25)[2] > 230, 'the preview draws the gradient');
+});
+await check('vectors, polygons, stars and booleans with a closed outline keep their stroke', async () => {
+  const data = [{ windingRule: 'NONZERO', data: 'M 25 0 L 50 50 L 0 50 Z' }];
+  const types = ['VECTOR', 'POLYGON', 'STAR', 'BOOLEAN_OPERATION'];
+  const { psd } = await run([canvas(...types.map((t) => node(t, t, 0, 0, 50, 50, { fills: [solid('FF0000')], fillGeometry: data, vectorPaths: data, ...line() })))]);
+  for (const t of types) assert.ok(!isOne(psd, t).vectorOrigination, `${t} is a plain path`);
+});
+await check('caps only matter on lines with ends, and a missing join is a mitre', async () => {
+  const closed = [{ windingRule: 'NONZERO', data: 'M 0 0 L 50 0 L 50 50 L 0 50 Z' }], open = [{ windingRule: 'NONE', data: 'M 0 0 L 50 0' }];
+  const { psd } = await run([canvas(
+    rect('Mixed cap', 0, 0, 50, 50, 'FF0000', line({ strokeCap: mixed })),
+    rect('Arrow cap', 0, 0, 50, 50, 'FF0000', line({ strokeCap: 'ARROW_LINES' })),
+    rect('Round cap', 0, 0, 50, 50, 'FF0000', line({ strokeCap: 'ROUND' })),
+    rect('No join', 0, 0, 50, 50, 'FF0000', line({ strokeJoin: undefined })),
+    rect('Mixed join', 0, 0, 50, 50, 'FF0000', line({ strokeJoin: mixed })),
+    node('VECTOR', 'Closed vector', 0, 0, 50, 50, { fills: [solid('FF0000')], vectorPaths: closed, ...line({ strokeCap: mixed }) }),
+    node('VECTOR', 'Open arrow', 0, 0, 50, 0, { vectorPaths: open, ...line({ strokeCap: 'ARROW_LINES' }) }),
+    node('VECTOR', 'Open with fill', 0, 0, 50, 50, { fills: [solid('FF0000')], vectorPaths: [{ windingRule: 'NONZERO', data: 'M 0 0 L 50 0 L 50 50' }], ...line() }),
+  )]);
+  for (const name of ['Mixed cap', 'Arrow cap', 'No join', 'Closed vector']) {
+    const s = isOne(psd, name).vectorStroke;
+    assert.deepEqual([s.lineCapType, s.lineJoinType], ['butt', 'miter'], name);
+  }
+  assert.equal(isOne(psd, 'Round cap').vectorStroke.lineCapType, 'round');
+  assert.ok(!find(psd, 'Mixed join').children[1].vectorStroke);
+  assert.ok(find(psd, 'Open arrow').vectorFill && !find(psd, 'Open arrow').vectorStroke);
+  const [fill, stroke] = find(psd, 'Open with fill').children;
+  assert.ok(!fill.vectorStroke && stroke.vectorStroke && stroke.vectorMask.paths[0].open && !stroke.vectorOrigination);
+});
+await check('a clipping frame keeps its stroke on the background unless a child reaches it', async () => {
+  const card = (name, kid, more) => frame(name, 100, 100, 100, 100, [kid], { fills: [solid('FFFFFF')], ...line(), ...more });
+  const inner = (x, y, w, h, more) => rect('Kid', x, y, w, h, 'FF0000', more);
+  const { psd } = await run([canvas(
+    card('Clear', inner(120, 120, 60, 60)),
+    card('Flush', inner(104, 104, 92, 92)), // right up to the inside edge of the stroke
+    card('Touching', inner(103, 120, 60, 60)),
+    card('Centre clear', inner(102, 102, 96, 96), { strokeAlign: 'CENTER' }),
+    card('Centre touching', inner(101, 102, 96, 96), { strokeAlign: 'CENTER' }),
+    card('Outside full', inner(100, 100, 100, 100), { strokeAlign: 'OUTSIDE' }),
+    card('Inside the arc', inner(110, 110, 80, 80), { cornerRadius: 20, fillGeometry: [] }), // in the corner's square, but 2 px clear of the stroke
+    card('Corner', inner(106, 106, 88, 88), { cornerRadius: 20, fillGeometry: [] }),
+    card('Wide side', inner(110, 110, 80, 80, { strokes: [solid('000000')], strokeWeight: mixed, strokeTopWeight: 8, strokeLeftWeight: 0, strokeRightWeight: 0, strokeBottomWeight: 0, strokeAlign: 'OUTSIDE', strokeGeometry: SIDES })),
+    card('Open', inner(90, 90, 120, 120), { clipsContent: false }),
+  )]);
+  for (const name of ['Clear', 'Flush', 'Centre clear', 'Outside full', 'Open', 'Inside the arc']) {
+    const g = find(psd, name);
+    assert.deepEqual(g.children.map((l) => l.name), ['Fill', 'Kid'], name);
+    assert.ok(g.children[0].vectorStroke.fillEnabled && origin(g.children[0]).keyOriginType === (name === 'Inside the arc' ? 2 : 1));
+  }
+  for (const name of ['Touching', 'Centre touching', 'Corner', 'Wide side']) {
+    const layers = find(psd, name).children;
+    assert.deepEqual([layers[0].name, layers.at(-1).name, layers.length], ['Fill', 'Stroke', 3], name);
+    assert.ok(!layers[0].vectorStroke && layers[2].vectorStroke.fillEnabled === false && origin(layers[2]), `${name}: a live stroke on top`);
+  }
+});
+/** Stroke on the background or on top, and is the frame's content masked? */
+const clipping = (psd, name) => {
+  const g = find(psd, name), fill = g.children[0], top = g.children.at(-1);
+  assert.equal(fill.name, 'Fill', name);
+  assert.equal(!!fill.vectorStroke, top.name !== 'Stroke', `${name}: exactly one stroke`);
+  return [fill.vectorStroke ? 'joined' : 'on top', g.vectorMask ? 'masked' : 'open'];
+};
+const button = (name, w, h, kids, more) => frame(name, 100, 100, w, h, kids, { fills: [solid('FFFFFF')], strokes: [solid('000000')], fillGeometry: [], ...more });
+const label = (x, y, w, h) => text('Label', 100 + x, 100 + y, w, h, [{ characters: 'Label' }], [['Label', 15]]);
+
+await check('pills, avatars and rounded cards are one shape unless a child reaches the real corner', async () => {
+  const cases = [
+    ['Radius 8', 120, 40, label(16, 10, 88, 20), { cornerRadius: 8 }],
+    ['Radius 20', 160, 40, label(24, 10, 112, 20), { cornerRadius: 20 }],
+    ['Radius 999', 160, 40, label(24, 10, 112, 20), { cornerRadius: 999 }],
+    ['Radius 100', 120, 40, label(24, 10, 72, 20), { cornerRadius: 100 }],
+    ['Tight pill', 120, 40, label(16, 10, 88, 20), { cornerRadius: 20 }],
+    ['Avatar', 64, 64, label(22, 22, 20, 20), { cornerRadius: 32, strokeWeight: 2 }],
+    ['Not clipping', 120, 40, label(16, 10, 88, 20), { cornerRadius: 999, clipsContent: false }],
+    ['Smoothed pill', 120, 40, label(16, 10, 88, 20), { cornerRadius: 999, cornerSmoothing: 0.6 }],
+    ['One round corner', 100, 100, label(30, 2, 68, 96), { cornerRadius: mixed, topLeftRadius: 30 }],
+  ];
+  const reaching = [
+    // Inside the frame's rounding, so nothing is hidden, but on the 4 px stroke that follows it.
+    ['Only the stroke', 100, 100, label(6.5, 6.5, 50, 50), { cornerRadius: 20, strokeWeight: 4 }, 'open'],
+    ['Same, smoothed', 100, 100, label(6.5, 6.5, 50, 50), { cornerRadius: 20, strokeWeight: 4, cornerSmoothing: 0.6 }, 'open'],
+    ['Full pill', 160, 40, label(3, 3, 154, 34), { cornerRadius: 999 }, 'masked'],
+    ['Full avatar', 64, 64, label(2, 2, 60, 60), { cornerRadius: 32, strokeWeight: 2 }, 'masked'],
+    ['Full smoothed pill', 160, 40, label(3, 3, 154, 34), { cornerRadius: 999, cornerSmoothing: 0.6 }, 'masked'],
+    ...[[2, 2], [38, 2], [38, 38], [2, 38]].map(([x, y], i) => [`Corner ${i}`, 100, 100, label(x, y, 60, 60), { cornerRadius: mixed, [['topLeftRadius', 'topRightRadius', 'bottomRightRadius', 'bottomLeftRadius'][i]]: 30 }, 'masked']),
+  ];
+  const { psd } = await run([canvas(...[...cases, ...reaching].map(([name, w, h, kid, more]) => button(name, w, h, [kid], more)))]);
+  for (const [name] of cases) assert.deepEqual(clipping(psd, name), ['joined', 'open'], name);
+  for (const [name, , , , , mask] of reaching) assert.deepEqual(clipping(psd, name), ['on top', mask], name);
+  // Alone, the pill is the document: no group or mask, just its background and label.
+  const alone = (await run([button('Pill', 160, 40, [label(24, 10, 112, 20)], { cornerRadius: 999 })])).psd;
+  assert.deepEqual(alone.children.map((l) => [l.name, !!l.vectorStroke]), [['Fill', true], ['Label', false]]);
+  const spilling = (await run([button('Pill', 160, 40, [label(150, 10, 100, 20)], { cornerRadius: 999 })])).psd;
+  assert.deepEqual([spilling.children[0].name, !!spilling.children[0].vectorMask, spilling.children[0].children.at(-1).name], ['Pill', true, 'Stroke']);
+});
+await check('rounded positions do not split a card whose content only touches', async () => {
+  const f = Math.fround;
+  const cards = (name, pad, more) => Array.from({ length: 300 }, (_, i) => {
+    const x = f(10 + i * 1.37), y = f(20 + i * 2.91), kid = text('Label', f(x + pad), f(y + pad), f(120 - 2 * pad), f(80 - 2 * pad), [{ characters: 'Label' }], [['Label', 15]]);
+    return frame(`${name} ${i}`, x, y, 120, 80, [kid], { fills: [solid('FFFFFF')], strokes: [solid('000000')], fillGeometry: [], ...more });
+  });
+  // Padding equal to the radius, then corners exactly on the inside edge of the stroke's 18 px arc.
+  const all = [...cards('Card', 16, { cornerRadius: 16 }), ...cards('On the arc', 20 - 18 * Math.SQRT1_2, { cornerRadius: 20, strokeWeight: 2 })];
+  const { psd } = await run([canvas(...all)]);
+  assert.deepEqual(all.filter((k) => clipping(psd, k.name).join() !== 'joined,open').map((k) => k.name), []);
+});
+await check('a turned pill is measured along its own sides', async () => {
+  const k = Math.SQRT1_2;
+  const turned = (x, y, w, h) => ({ absoluteTransform: [[k, -k, 300 + k * (x - y)], [k, k, 300 + k * (x + y)]], absoluteBoundingBox: { x: 300 + k * (x - y - h), y: 300 + k * (x + y), width: k * (w + h), height: k * (w + h) } });
+  const pill = (name, x, y, w, h) => button(name, 160, 40, [rect('Kid', 0, 0, w, h, 'FF0000', turned(x, y, w, h))], { cornerRadius: 999, ...turned(0, 0, 160, 40) });
+  const { psd } = await run([canvas(pill('Clear', 24, 10, 112, 20), pill('Reaches', 3, 3, 154, 34), pill('Spills', 150, 10, 50, 20))]);
+  assert.deepEqual(['Clear', 'Reaches', 'Spills'].map((name) => clipping(psd, name).join()), ['joined,open', 'on top,masked', 'on top,masked']);
+  assert.equal((await run([pill('Alone', 24, 10, 112, 20)])).psd.children[0].name, 'Fill');
+});
+await check('a child that paints nothing counts only for what is inside it', async () => {
+  const kid = (x, y, w, h, more) => rect('Kid', 100 + x, 100 + y, w, h, 'FF0000', more);
+  const wrap = (kids, more) => frame('Wrap', 100, 100, 100, 100, kids, { clipsContent: false, ...more });
+  const card = (name, child, more) => button(name, 100, 100, [child], { cornerRadius: 16, ...more });
+  const hidden = { visible: false };
+  const cases = [
+    ['Flush wrapper', wrap([kid(16, 16, 68, 68)]), 'joined,open'],
+    ['Hidden paint', wrap([kid(16, 16, 68, 68)], { fills: [{ ...solid('FF0000'), ...hidden }, solid('FF0000', 0)], strokes: [{ ...solid('FF0000'), ...hidden }], effects: [{ ...shadow(0, 4, 8), ...hidden }] }), 'joined,open'],
+    ['Nested', wrap([groupOf('Inner', 100, 100, 100, 100, [wrap([kid(16, 16, 68, 68)])])]), 'joined,open'],
+    ['Empty', wrap([]), 'joined,open'],
+    ['Hidden kid', wrap([kid(0, 0, 100, 100, hidden)]), 'joined,open'],
+    ['Cut by the wrapper', frame('Wrap', 110, 110, 80, 80, [kid(-50, 20, 300, 20)]), 'joined,open'],
+    ['Next slide', wrap([kid(16, 16, 68, 68), kid(100, 16, 68, 68)], { clipsContent: true }), 'joined,open'],
+    ['Apart', wrap([kid(45, 8, 10, 10), kid(8, 45, 10, 10)]), 'joined,open', { cornerRadius: 50 }],
+    ['Reaches the stroke', wrap([kid(0, 30, 50, 20)]), 'on top,open'],
+    ['Reaches the corner', wrap([kid(2, 2, 50, 50)]), 'on top,masked'],
+    ['Spills', wrap([kid(50, 30, 100, 20)]), 'on top,masked'],
+    ['Cut at the edge', wrap([kid(50, 30, 100, 20)], { clipsContent: true }), 'on top,open'],
+    ['Painted', wrap([], { fills: [solid('FF0000')] }), 'on top,masked'],
+    ['Stroked', wrap([], { strokes: [solid('FF0000')] }), 'on top,masked'],
+    ['Shadow', wrap([kid(16, 16, 68, 68)], { effects: [shadow(0, 4, 8)] }), 'on top,masked'],
+    ['Mixed fills', node('VECTOR', 'Kid', 100, 100, 100, 100, { fills: mixed }), 'on top,masked'],
+    // Its copies are not among its children, so its own box is all there is to go by.
+    ['Repeat', container('TRANSFORM_GROUP', 'Kid', 100, 100, 100, 100, [kid(16, 16, 20, 20)], { fills: [] }), 'on top,masked'],
+  ];
+  const { psd } = await run([canvas(...cases.map(([name, child, , more]) => card(name, child, more)))]);
+  for (const [name, , want] of cases) assert.equal(clipping(psd, name).join(), want, name);
+});
+await check('a stroke nobody sees does not reach anything', async () => {
+  const kid = (stroke) => rect('Kid', 104, 104, 92, 92, 'FF0000', { strokes: [stroke], strokeWeight: 8, strokeAlign: 'OUTSIDE' });
+  const { psd } = await run([canvas(
+    button('Hidden', 100, 100, [kid({ ...solid('000000'), visible: false })]), button('Clear', 100, 100, [kid(solid('000000', 0))]), button('Seen', 100, 100, [kid(solid('000000'))]),
+  )]);
+  assert.deepEqual(['Hidden', 'Clear', 'Seen'].map((name) => clipping(psd, name).join()), ['joined,open', 'joined,open', 'on top,masked']);
+});
+await check('stroke, shadow and blur reach add up, also through wrappers', async () => {
+  const kid = (at, more, size = 112 - 2 * at) => rect('Kid', 100 + at, 100 + at, size, 62 - 2 * at, 'FF0000', more);
+  const stroke = (w, more) => ({ strokes: [solid('000000')], strokeWeight: w, strokeAlign: 'OUTSIDE', ...more });
+  const hard = (d, spread) => ({ effects: [shadow(d, d, 0, spread)] });
+  const blur = (radius, more) => ({ type: 'LAYER_BLUR', visible: true, radius, ...more });
+  const wrap = (child, more) => groupOf('Wrap', child.absoluteBoundingBox.x, child.absoluteBoundingBox.y, child.width, child.height, [child], more);
+  const cases = [
+    ['Shadow alone', kid(6, hard(4)), 'joined,open'],
+    ['Stroke alone', kid(6, stroke(2)), 'joined,open'],
+    ['Exactly up to the stroke', kid(7, { ...stroke(2), ...hard(4) }), 'joined,open'],
+    ['Both', kid(6, { ...stroke(2), ...hard(4) }), 'on top,open'], // right up to the edge
+    ['Both, past the edge', kid(5, { ...stroke(2), ...hard(4) }), 'on top,masked'],
+    ['Thick', kid(8, { ...stroke(4), ...hard(6) }), 'on top,masked'],
+    ['Centre', kid(6, { ...stroke(4, { strokeAlign: 'CENTER' }), ...hard(4) }), 'on top,open'],
+    ['On the stroke', kid(6.5, { ...stroke(2), ...hard(4) }), 'on top,open'],
+    ['Spread', kid(8, { ...stroke(2), ...hard(4, 3) }), 'on top,masked'],
+    ['Two shadows', kid(6, { effects: [shadow(4, 4, 0), shadow(2, 2, 0)] }), 'joined,open'], // both fall from the layer, not from each other
+    ['Blurred shadow', kid(8, { effects: [shadow(4, 4, 0), blur(4)] }), 'on top,masked'],
+    ['Progressive blur', kid(8, { effects: [blur(0, { startRadius: 8 })] }), 'on top,masked'],
+    ['Wrapper clear', wrap(kid(7, stroke(2)), hard(4)), 'joined,open'],
+    ['Wrapper shadow', wrap(kid(6, stroke(2)), hard(4)), 'on top,open'],
+    ['Nested shadows', wrap(wrap(kid(8, stroke(2)), hard(4)), hard(4)), 'on top,masked'],
+  ];
+  const { psd } = await run([canvas(...cases.map(([name, child]) => button(name, 112, 62, [child])))]);
+  for (const [name, , want] of cases) assert.equal(clipping(psd, name).join(), want, name);
+});
+/** One path around these boxes, like Figma's outlines of letters. */
+const letters = (...boxes) => [{ windingRule: 'NONZERO', data: boxes.map(([x0, y0, x1, y1]) => `M ${x0} ${y0} L ${x1} ${y0} L ${x1} ${y1} L ${x0} ${y1} Z`).join(' ') }];
+await check('text counts with the lines it really paints', async () => {
+  const words = (w, h, baselines, more = {}, characters = baselines.map(() => 'Words').join('\n')) =>
+    text('Label', 110, 110, w, h, [{ characters }], baselines.map((y) => ['Words', y]), { textAutoResize: 'NONE', ...more });
+  const svg = (w, h, lines) => ({ async exportAsync({ format }) {
+    return format === 'PNG' ? png(w, h) : format === 'PDF' ? new TextEncoder().encode('/BaseFont /ArialMT ') : `<svg width="${w}" height="${h}">${lines.map(([t, x, y]) => `<text><tspan x="${x}" y="${y}">${t}</tspan></text>`).join('')}</svg>`;
+  } });
+  const three = [15, 39, 63];
+  const cut = (height, more) => ({ renderBounds: { x: 110, y: 110, width: 60, height: 30 }, ...svg(60, height, [['Words', 0, 12], ['Words', 0, 36], ['Words', 0, 60]]), ...more });
+  const cases = [
+    ['One line', words(60, 20, [15]), 'joined,open'],
+    ['Tall box', words(60, 72, three), 'joined,open', 100],
+    ['Three lines', words(60, 20, three), 'on top,masked'],
+    ['On the stroke', words(60, 20, [15, 25.5]), 'on top,open'],
+    ['From the bottom', words(60, 20, [-33, -9, 15], { textAlignVertical: 'BOTTOM' }), 'on top,masked'],
+    // The frame cuts the render bounds too, so only the picture's size and the line distances are left.
+    ['Cut', words(60, 20, three, cut(68)), 'on top,masked'],
+    ['Cut elsewhere', words(60, 72, three, cut(68)), 'joined,open', 100],
+    ['Cut, without lines', words(60, 20, [15], { renderBounds: { x: 110, y: 110, width: 60, height: 30 }, ...svg(60, 68, []) }), 'on top,masked'],
+    ['Cut at the side', words(60, 20, [15], { renderBounds: { x: 110, y: 110, width: 110, height: 20 }, ...svg(160, 20, [['Words', 0, 15]]) }), 'on top,masked'],
+    ['Letters below', words(60, 20, [15], { fillGeometry: letters([0, 4, 50, 15], [0, 52, 50, 63]) }), 'on top,masked'],
+    ['Letters to the side', words(60, 20, [15], { textAutoResize: 'HEIGHT', fillGeometry: letters([0, 4, 115, 15]) }), 'on top,masked'],
+    ['Render bounds to the side', words(60, 20, [15], { renderBounds: { x: 110, y: 110, width: 109.5, height: 20 } }), 'on top,open'],
+    ['Hugging', words(60, 20, [15], { textAutoResize: 'HEIGHT' }), 'joined,open'],
+    ['Largest height', words(60, 20, three, { textAutoResize: 'HEIGHT', maxHeight: 20 }), 'on top,masked'],
+    ['Truncation on', words(60, 20, [15], { textTruncation: 'ENDING' }), 'joined,open'],
+    // Photoshop gets the full text, so its next line may need the mask, but Figma shows nothing on the stroke.
+    ['Truncated', words(60, 20, [15], { textTruncation: 'ENDING' }, 'Words and many more of them'), 'joined,masked'],
+  ];
+  const { psd, warnings } = await run([canvas(...cases.map(([name, child, , h = 40]) => button(name, 120, h, [child], { cornerRadius: 8 })))]);
+  for (const [name, , want] of cases) assert.equal(clipping(psd, name).join(), want, name);
+  assert.deepEqual(warnings.map((w) => w.text.split(':')[0]), ['truncated text']);
+
+  // In a hidden frame nothing can be measured.
+  const hidden = [['Short', 20, 'Words', 'joined,open'], ['Long', 20, 'Words that need several lines', 'on top,masked'], ['Lines', 20, 'a\nb\nc', 'on top,masked'], ['Long with room', 260, 'Words that need several lines', 'joined,open']];
+  const off = groupOf('Off', 100, 100, 400, 400, hidden.map(([name, h, characters]) => button(name, 130, h + 20, [words(100, h, [], { fillGeometry: [] }, characters)])), { visible: false });
+  const gone = (await run([canvas(off)])).psd;
+  for (const [name, , , want] of hidden) assert.equal(clipping(gone, name).join(), want, name);
+});
+/** A child of a button or card, placed from the card's corner. */
+const at = (x, y, w, h, more) => rect('Kid', 100 + x, 100 + y, w, h, 'FF0000', more);
+/** Text in a box that fits `shown`, its visible lines. `characters` is longer if Figma truncates it. */
+const copy = (x, y, w, lineHeight, shown, more = {}, characters = shown.join(' ')) => text('Copy', 100 + x, 100 + y, w, lineHeight * shown.length,
+  [{ characters, fontSize: lineHeight * 0.7, lineHeight: { unit: 'PIXELS', value: lineHeight } }], shown.map((t, i) => [t, (i + 0.72) * lineHeight]), { textAutoResize: 'HEIGHT', ...more });
+const truncated = (x, y, w, lineHeight, lines, more) => copy(x, y, w, lineHeight, Array.from({ length: lines }, (_, i) => (i === lines - 1 ? 'is cut…' : 'Long text')), { textTruncation: 'ENDING', maxLines: lines, ...more }, 'Long text that Figma cuts after the lines it has room for');
+await check('truncated text never splits a stroke that its visible lines stay clear of', async () => {
+  const cases = [[8, 16], [12, 20], [16, 20], [16, 24], [20, 20], [24, 24], [24, 20]].flatMap(([pad, height]) => [1, 2].map((lines) => [`${pad}/${height} x${lines}`, pad, height, lines]));
+  const { psd, doc } = await run([canvas(
+    ...cases.map(([name, pad, height, lines]) => button(name, 240, 2 * pad + lines * height, [truncated(pad, pad, 240 - 2 * pad, height, lines)], { cornerRadius: 8 })),
+    button('On the stroke', 240, 40, [truncated(12, 22, 216, 20, 1)]), // its visible line runs over the edge
+    button('Fixed box', 240, 40, [truncated(12, 10, 216, 20, 1, { textAutoResize: 'TRUNCATE' })]),
+  )]);
+  // The mask is only there when the next line of the full text could leave the frame.
+  for (const [name, pad, height] of cases) assert.equal(clipping(psd, name).join(), pad < height ? 'joined,masked' : 'joined,open', name);
+  assert.deepEqual(['On the stroke', 'Fixed box'].map((name) => clipping(psd, name).join()), ['on top,masked', 'joined,masked']);
+  assert.ok(flat(doc.layers).filter((l) => l.kind === 'text').every((l) => l.runs[0].text === 'Long text that Figma cuts after the lines it has room for'), 'the full text is kept');
+  // Hidden, so Figma exports no lines, but it still shows no more than the box.
+  const off = groupOf('Off', 100, 100, 240, 40, [button('Hidden card', 240, 40, [truncated(12, 10, 216, 20, 1)], { cornerRadius: 8 })], { visible: false });
+  assert.deepEqual(clipping((await run([canvas(off)])).psd, 'Hidden card'), ['joined', 'masked']);
+});
+await check('a soft shadow counts where it can really be seen', async () => {
+  const card = (name, shadows, pad, radius = 12, kid = [pad, pad, 300 - 2 * pad, 200 - 2 * pad]) => button(name, 300, 200, [at(...kid, { effects: shadows })], { cornerRadius: radius });
+  const everyday = [[[0, 2, 4], 12], [[0, 4, 6], 16], [[0, 2, 8], 16], [[0, 4, 8], 16], [[0, 4, 8], 20], [[0, 4, 12], 24], [[0, 10, 15], 32]];
+  const other = [
+    // Only towards where it falls: clear of the other three sides, and on the stroke at the bottom.
+    ['Falls into the room', [shadow(0, 10, 4)], 0, 0, [6, 6, 288, 160], 'joined,open'],
+    ['Falls on the stroke', [shadow(0, 10, 4)], 0, 0, [6, 34, 288, 160], 'on top,masked'],
+    ['Falls up', [shadow(0, -10, 4)], 0, 0, [6, 6, 288, 160], 'on top,masked'],
+    ['Falls left', [shadow(-10, 0, 4)], 0, 0, [6, 20, 260, 160], 'on top,masked'],
+    ['Falls right', [shadow(10, 0, 4)], 0, 0, [6, 20, 260, 160], 'joined,open'],
+    // Photoshop has no negative spread, so its shadow is 12 px larger and needs the mask that Figma's doesn't.
+    ['Shrunk', [shadow(0, 12, 8, -12)], 16, 0, undefined, 'joined,masked'],
+    ['Spread', [shadow(0, 0, 4, 12)], 16, 0, undefined, 'on top,masked'],
+    ['Faint', [shadow(0, 8, 8, 0, { color: { r: 0, g: 0, b: 0, a: 0.01 } })], 12, 0, undefined, 'joined,open'],
+    ['Inner', [shadow(0, 4, 8, 20, { type: 'INNER_SHADOW' })], 12, 12, undefined, 'joined,open'],
+  ];
+  const { psd } = await run([canvas(...everyday.map(([s, pad]) => card(`${s} in ${pad}`, [shadow(...s)], pad)), ...other.map(([name, s, pad, radius, kid]) => card(name, s, pad, radius, kid)))]);
+  for (const [s, pad] of everyday) assert.equal(clipping(psd, `${s} in ${pad}`).join(), 'joined,open', `${s} in ${pad}`);
+  for (const [name, , , , , want] of other) assert.equal(clipping(psd, name).join(), want, name);
+});
+await check('soft shadows are judged by the pixels they draw', async () => {
+  // The strongest shadow on the 1 px stroke, and outside the frame, in steps of 255. Blurred here pixel by pixel,
+  // because this canvas blurs about 1.4 times as wide as Figma, whose blur of 8 is a standard deviation of 4.
+  const W = 120, H = 90, M = 40;
+  const profile = (from, size, total, blur) => Array.from({ length: total + 2 * M }, (_, i) => {
+    let inside = 0, all = 0;
+    for (let d = -2 * blur; d <= 2 * blur; d += 0.25) {
+      const weight = Math.exp(-(d * d) / (2 * (blur / 2) ** 2)), p = i + 0.5 - M + d;
+      all += weight;
+      if (p > from && p < from + size) inside += weight;
+    }
+    return inside / all;
+  });
+  const drawn = (kid, [x, y, blur], radius) => {
+    const across = profile(kid[0] + x, kid[2], W, blur), down = profile(kid[1] + y, kid[3], H, blur), worst = { stroke: 0, outside: 0 };
+    for (let py = 0; py < H + 2 * M; py++) for (let px = 0; px < W + 2 * M; px++) {
+      const cx = px + 0.5 - M, cy = py + 0.5 - M, a = 255 * 0.25 * across[px] * down[py];
+      const dx = Math.max(radius - cx, cx - (W - radius)), dy = Math.max(radius - cy, cy - (H - radius));
+      const depth = radius - (dx > 0 && dy > 0 ? Math.hypot(dx, dy) : Math.max(dx, dy)); // how far inside the outline
+      if (depth < 0) worst.outside = Math.max(worst.outside, a);
+      else if (depth < 1) worst.stroke = Math.max(worst.stroke, a);
+    }
+    return worst;
+  };
+  const cases = [];
+  for (const radius of [0, 12, 30]) for (const s of [[0, 2, 4], [0, 4, 8], [6, 4, 12], [-5, 8, 16], [0, -3, 10]]) for (const pad of [4, 6, 8, 9, 10, 11, 12, 13, 14, 16, 18, 24]) {
+    const kid = [pad, pad, W - 2 * pad, H - 2 * pad], worst = drawn(kid, s, radius);
+    // The plugin measures at the outline and this half a pixel further on, where a sharp shadow can be half
+    // as strong. So results right around one step are left out.
+    const sure = (v) => v < 0.45 || v > 1.4;
+    // The child itself must be clear of the corner, or the shadow decides nothing.
+    const clear = (pad >= radius || Math.hypot(radius - pad, radius - pad) < radius - 1.5);
+    if (clear && sure(worst.stroke) && sure(worst.outside)) cases.push([`${s} in ${pad} r${radius}`, kid, s, radius, `${worst.stroke > 1 ? 'on top' : 'joined'},${worst.outside > 1 ? 'masked' : 'open'}`]);
+  }
+  const { psd } = await run([canvas(...cases.map(([name, kid, s, radius]) => button(name, W, H, [at(...kid, { effects: [shadow(...s)] })], { cornerRadius: radius })))]);
+  for (const [name, , , , want] of cases) assert.equal(clipping(psd, name).join(), want, name);
+  assert.ok(cases.length > 100 && new Set(cases.map((k) => k[4])).size === 3, `${cases.length} cases of all three kinds`);
+});
+await check('masks, opacity and clips count by what they leave visible', async () => {
+  const masked = (mask, ...kids) => groupOf('Masked', 100, 100, 200, 200, [mask, ...kids]);
+  const round = (x, y, size, more) => ellipse('Mask', 100 + x, 100 + y, size, size, '000000', { isMask: true, maskType: 'ALPHA', ...more });
+  const cases = [
+    ['Masked photo', masked(round(16, 16, 60), at(-10, -10, 120, 120)), 'joined,open'],
+    ['Vector mask', masked(round(16, 16, 60, { maskType: 'VECTOR', fills: [] }), at(-10, -10, 120, 120)), 'joined,open'],
+    ['Masked soft shadow', masked(round(16, 16, 60), at(20, 20, 50, 50, { effects: [shadow(0, 0, 80)] })), 'joined,open'],
+    ['Empty mask', masked(round(0, 0, 200, { opacity: 0 }), at(-10, -10, 120, 120)), 'joined,open'],
+    ['Photo smaller than its mask', masked(round(-50, -50, 300), at(16, 16, 60, 60)), 'joined,open'],
+    ['Mask on the edge', masked(round(-10, 60, 60), at(-50, -50, 300, 300)), 'on top,masked'],
+    ['Below the mask', groupOf('Masked', 100, 100, 200, 200, [at(0, 50, 50, 50), round(16, 16, 60), at(-10, -10, 120, 120)]), 'on top,open'],
+    ['Hidden mask', masked(round(16, 16, 60, { visible: false }), at(-10, -10, 120, 120)), 'on top,masked'],
+    ['Opacity 0', at(-10, -10, 300, 300, { opacity: 0 }), 'joined,open'],
+    ['Group at opacity 0', groupOf('Gone', 90, 90, 300, 300, [at(-10, -10, 300, 300)], { opacity: 0 }), 'joined,open'],
+    ['Opacity 5%', at(-10, -10, 300, 300, { opacity: 0.05 }), 'on top,masked'],
+    // Scrolled out of view: nothing of it is on the stroke, but the PSD needs the mask to hide it.
+    ['Below the fold', at(16, 210, 168, 40), 'joined,masked'],
+  ];
+  const { psd } = await run([canvas(...cases.map(([name, kid]) => button(name, 200, 200, [kid], { cornerRadius: 12 })), button('Direct', 200, 200, [round(16, 16, 60), at(-10, -10, 120, 120)], { cornerRadius: 12 }))]);
+  for (const [name, , want] of cases) assert.equal(clipping(psd, name).join(), want, name);
+  assert.equal(clipping(psd, 'Direct').join(), 'joined,open');
+});
+await check('a mask never cuts a stroke that joined its background', async () => {
+  const fold = () => at(20, 110, 60, 40), card = (name, strokeAlign, kid = fold(), more) => button(name, 100, 100, [kid], { strokeWeight: 6, strokeAlign, cornerRadius: 16, ...more });
+  const nodes = () => [card('Inside', 'INSIDE'), card('Centre', 'CENTER'), card('Outside', 'OUTSIDE'), card('Outside, covered', 'OUTSIDE', at(-10, -10, 120, 120)), card('Centre, covered', 'CENTER', at(-10, -10, 120, 120))];
+  const { psd } = await run([canvas(...nodes())]);
+  assert.deepEqual(clipping(psd, 'Inside'), ['joined', 'masked']);
+  for (const name of ['Centre', 'Outside', 'Outside, covered', 'Centre, covered']) {
+    const g = find(psd, name), joined = name !== 'Centre, covered';
+    assert.ok(!g.vectorMask && !!g.children[0].vectorStroke === joined, name);
+    assert.deepEqual(g.children.map((l) => [l.name, !!l.vectorMask && !!l.children]), [['Fill', false], [`${name} content`, true], ...(joined ? [] : [['Stroke', false]])], name);
+    assert.deepEqual(find(psd, `${name} content`).children.map((l) => l.name), ['Kid'], name);
+  }
+  // Exported by itself: the canvas shows a little of an outside stroke next to the rounded corners.
+  for (const more of [{}, { opacity: 0.5 }]) {
+    const alone = (await run([card('Alone', 'OUTSIDE', at(-10, -10, 120, 120), more)])).psd;
+    const layers = more.opacity ? alone.children[0].children : alone.children;
+    assert.ok(!more.opacity || (alone.children[0].name === 'Alone' && !alone.children[0].vectorMask));
+    assert.deepEqual(layers.map((l) => [l.name, !!l.vectorStroke, !!l.vectorMask && !!l.children]), [['Fill', true, false], ['Alone content', false, true]]);
+  }
+});
+await check('everyday designs: one shape unless something is really on the stroke', async () => {
+  const box = (name, x, y, w, h, kids, more) => frame(name, 100 + x, 100 + y, w, h, kids, { fills: [solid('FFFFFF')], strokes: [solid('D0D0D0')], fillGeometry: [], ...more });
+  const plain = { fills: [], strokes: [] };
+  const everyday = [
+    ['Button', 120, 40, [copy(16, 10, 88, 20, ['Save'])], 8, 'joined,open'],
+    ['Pill button with icon', 140, 40, [at(16, 12, 16, 16), copy(40, 10, 84, 20, ['Save'])], 999, 'joined,open'],
+    ['Icon button', 32, 32, [at(8, 8, 16, 16)], 16, 'joined,open'],
+    ['Raised button in a card', 300, 120, [box('Inner', 24, 40, 120, 40, [], { cornerRadius: 8, effects: [shadow(0, 1, 2)] })], 12, 'joined,open'],
+    ['Input', 240, 40, [copy(12, 10, 216, 20, ['Name'], { textAutoResize: 'NONE' })], 6, 'joined,open'],
+    ['Input with a long value', 240, 40, [truncated(12, 10, 216, 20, 1)], 6, 'joined,masked'],
+    ['Textarea with room', 240, 96, [copy(12, 8, 216, 20, ['Some', 'notes'], { textAutoResize: 'NONE' })], 6, 'joined,open'],
+    ['Textarea that overflows', 240, 48, [copy(12, 8, 216, 20, ['Some', 'more', 'notes'], { textAutoResize: 'NONE' })], 6, 'on top,masked'],
+    ['Card', 320, 160, [copy(16, 16, 288, 24, ['Title']), copy(16, 48, 288, 20, ['Some', 'words', 'here'])], 12, 'joined,open'],
+    ['Card with truncated text', 240, 120, [at(16, 16, 208, 40), truncated(16, 64, 208, 20, 2)], 12, 'joined,masked'],
+    ['Card of raised cards', 320, 200, [16, 168].map((x) => box('Inner', x, 16, 136, 168, [], { cornerRadius: 8, effects: [shadow(0, 2, 8)] })), 12, 'joined,open'],
+    ['Row', 320, 56, [ellipse('Face', 112, 112, 32, 32, 'FFAA00'), truncated(56, 8, 200, 20, 1), at(288, 18, 20, 20)], 8, 'joined,open'],
+    ['Avatar with initials', 64, 64, [copy(22, 22, 20, 20, ['AZ'])], 32, 'joined,open'],
+    ['Avatar photo', 64, 64, [at(0, 0, 64, 64)], 32, 'on top,masked'],
+    ['Image card with padding', 240, 200, [groupOf('Photo', 116, 116, 208, 120, [rect('Mask', 116, 116, 208, 120, '000000', { isMask: true, maskType: 'ALPHA' }), at(-20, 0, 300, 180)]), copy(16, 152, 208, 20, ['Title'])], 12, 'joined,open'],
+    ['Full-bleed header image', 240, 200, [at(0, 0, 240, 120), copy(16, 136, 208, 20, ['Title'])], 12, 'on top,masked'],
+    ['Header image, square card', 240, 200, [at(0, 0, 240, 120)], 0, 'on top,open'],
+    ['Badge inside', 160, 100, [box('Badge', 120, 12, 28, 16, [], { cornerRadius: 8 })], 12, 'joined,open'],
+    ['Badge over the edge', 160, 100, [box('Badge', 140, 20, 40, 16, [], { cornerRadius: 8 })], 12, 'on top,masked'],
+    ['Divider with margins', 240, 100, [at(16, 50, 208, 1)], 12, 'joined,open'],
+    ['Divider from side to side', 240, 100, [at(0, 50, 240, 1)], 12, 'on top,open'],
+    ['Divider between the strokes', 240, 100, [at(1, 50, 238, 1)], 12, 'joined,open'],
+    // Rows are 40 px, so the third is cut by the bottom edge and the last is out of view.
+    ['Scrolled list', 240, 120, [0, 1, 2, 3].map((i) => box('Item', 12, 12 + i * 48, 216, 40, [])), 12, 'on top,masked'],
+    ['Scrolled list with rows that end in time', 240, 112, [0, 1, 2, 3].map((i) => box('Item', 12, 12 + i * 52, 216, 36, [])), 12, 'joined,masked'],
+    ['List in a padded viewport', 240, 120, [box('View', 12, 12, 216, 96, [0, 1, 2, 3].map((i) => at(12, 12 + i * 48, 216, 40)), plain)], 12, 'joined,open'],
+  ];
+  const { psd } = await run([canvas(...everyday.map(([name, w, h, kids, cornerRadius]) => button(name, w, h, kids, { cornerRadius })))]);
+  for (const [name, , , , , want] of everyday) assert.equal(clipping(psd, name).join(), want, name);
+});
+await check('turned text is measured along its own lines', async () => {
+  // A quarter turn: lines run down the page and the next one is to the left.
+  const side = (name, x, h, baselines) => button(name, 120, 100, [text('Label', 100 + x - h, 110, 60, h, [{ characters: baselines.map(() => 'Side').join('\n') }], [], {
+    textAutoResize: 'NONE', absoluteTransform: [[0, -1, 100 + x], [1, 0, 110]], absoluteBoundingBox: { x: 100 + x - h, y: 110, width: h, height: 60 }, renderBounds: { x: 100 + x - h, y: 110, width: h, height: 60 },
+    async exportAsync({ format }) {
+      if (format === 'PNG') return png(h, 60);
+      if (format === 'PDF') return new TextEncoder().encode('/BaseFont /ArialMT ');
+      return `<svg width="${h}" height="60"><text transform="matrix(0 1 -1 0 ${h} 0)">${baselines.map((y) => `<tspan x="0" y="${y}">Side</tspan>`).join('')}</text></svg>`;
+    },
+  })]);
+  const { psd } = await run([canvas(side('Fits', 60, 20, [15]), side('Spills', 40, 20, [15, 39, 63]), side('Room', 100, 20, [15, 39, 63]))]);
+  assert.deepEqual(['Fits', 'Spills', 'Room'].map((name) => clipping(psd, name).join()), ['joined,open', 'on top,masked', 'joined,open']);
+});
+await check('only the result of a boolean counts, and strokes count the way they are exported', async () => {
+  const k = Math.SQRT1_2;
+  const open = (more) => node('VECTOR', 'Kid', 110, 135, 80, 0, { vectorPaths: [{ windingRule: 'NONE', data: 'M 0 0 L 80 0' }], strokes: [solid('000000')], strokeWeight: 8, ...more });
+  const cutter = () => [rect('A', 112, 112, 16, 16), ellipse('B', 120, 130, 16, 16, 'FF0000')];
+  const boolean = (more) => container('BOOLEAN_OPERATION', 'Kid', 112, 112, 16, 16, cutter(), { fills: [solid('FF0000')], ...more });
+  const cases = [
+    ['Boolean', boolean(), 'joined,open'],
+    ['Boolean in a group', groupOf('Wrap', 112, 112, 16, 16, [boolean()]), 'joined,open'],
+    ['Large result', boolean({ fillGeometry: letters([0, 0, 16, 34]) }), 'on top,masked'],
+    ['Inside on an open line', open({ strokeAlign: 'INSIDE' }), 'on top,open', 39.5],
+    ['Inside, past the edge', open({ strokeAlign: 'INSIDE' }), 'on top,masked', 38],
+    ['Inside, clear', open({ strokeAlign: 'INSIDE' }), 'joined,open', 41],
+    ['Inside on a closed shape', rect('Kid', 110, 110, 80, 28, 'FF0000', { strokes: [solid('000000')], strokeWeight: 8 }), 'joined,open'],
+    ['Arrow', open({ strokeWeight: 1, strokeCap: 'ARROW_LINES', strokeGeometry: letters([0, -7, 80, 7]) }), 'on top,masked'],
+    // Turned by 45 degrees: the corner of its stroke points at the right edge.
+    ['Turned corner', rect('Kid', 0, 0, 20, 20, 'FF0000', { strokes: [solid('000000')], strokeWeight: 4, strokeAlign: 'OUTSIDE', absoluteTransform: [[k, -k, 199 - 5 - 20 * k], [k, k, 106]], absoluteBoundingBox: { x: 194 - 40 * k, y: 106, width: 40 * k, height: 40 * k } }), 'on top,open'],
+  ];
+  const { psd } = await run([canvas(...cases.map(([name, child, , h = 40]) => button(name, 100, h, [child])))]);
+  for (const [name, , want] of cases) assert.equal(clipping(psd, name).join(), want, name);
+});
+await check('stacked fills and strokes', async () => {
+  const fade = gradient('GRADIENT_LINEAR', RIGHT);
+  const { psd } = await run([canvas(
+    rect('Fills', 0, 0, 50, 50, null, line({ fills: [solid('FF0000'), solid('00FF00')] })),
+    rect('Strokes', 0, 0, 50, 50, 'FFFFFF', line({ strokes: [solid('FF0000'), solid('0000FF', 0.25)] })),
+    rect('See-through', 0, 0, 50, 50, 'FFFFFF', line({ strokes: [solid('FF0000', 0.5), solid('0000FF', 0.5)] })),
+    rect('With gradient', 0, 0, 50, 50, 'FFFFFF', line({ strokes: [solid('FF0000'), fade] })),
+    rect('Blended stroke', 0, 0, 50, 50, 'FFFFFF', line({ strokes: [{ ...solid('FF0000'), blendMode: 'MULTIPLY' }] })),
+    rect('Blended fill', 0, 0, 50, 50, null, line({ fills: [{ ...solid('FF0000'), blendMode: 'MULTIPLY' }] })),
+  )]);
+  assert.deepEqual(find(psd, 'Fills').children.map((l) => [l.name, !!l.vectorStroke]), [['Fill 1', false], ['Fill 2', true]]);
+  const colour = isOne(psd, 'Strokes').vectorStroke.content;
+  assert.deepEqual([colour.type, ...rgbOf(colour.color)], ['color', 191, 0, 64]);
+  const mix = isOne(psd, 'See-through').vectorStroke.content;
+  assert.deepEqual([rgbOf(mix.colorStops[0].color), mix.opacityStops[0].opacity], [[85, 0, 170], 0.75]);
+  assert.deepEqual(find(psd, 'With gradient').children.map((l) => [l.name, l.vectorStroke.fillEnabled, l.vectorStroke.content.type]), [['Fill', true, 'color'], ['Stroke 2', false, 'solid']]);
+  assert.deepEqual(find(psd, 'Blended stroke').children.map((l) => l.blendMode), ['normal', 'multiply']);
+  assert.deepEqual(find(psd, 'Blended fill').children.map((l) => [l.blendMode, !!l.vectorStroke]), [['multiply', false], ['normal', true]]);
+});
+await check('a stroke on pixels is a live shape of its own', async () => {
+  byImage.set('photo', { getBytesAsync: async () => png(50, 50) });
+  const { psd } = await run([canvas(
+    rect('Photo', 0, 0, 50, 50, null, line({ fills: [{ type: 'IMAGE', imageHash: 'photo', scaleMode: 'FILL', visible: true, opacity: 1 }] })),
+    ellipse('Glow', 100, 0, 50, 50, null, line({ fills: [gradient('GRADIENT_RADIAL', RIGHT)] })),
+  )]);
+  for (const [name, type] of [['Photo', 1], ['Glow', 5]]) {
+    const [fill, stroke] = find(psd, name).children;
+    assert.ok(!fill.vectorFill && !fill.vectorOrigination && painted(fill.imageData));
+    assert.deepEqual([stroke.vectorStroke.fillEnabled, origin(stroke).keyOriginType], [false, type]);
+  }
+});
+await check('fill and stroke opacity: one layer, each opacity stored once', async () => {
+  // Fill, stroke, position: layer opacity, opacity in the fill, opacity in the stroke.
+  const cases = [[1, 0.5, 'INSIDE', 1, 1, 0.5], [0.5, 1, 'INSIDE', 1, 0.5, 1], [0.5, 0.5, 'INSIDE', 1, 0.5, 0.5], [0.5, 0.5, 'OUTSIDE', 0.5, 1, 1], [0.5, 0.25, 'OUTSIDE', 0.5, 1, 0.5], [0.5, 1, 'OUTSIDE', 1, 0.5, 1]];
+  const named = ([f, s, align], own) => `${f * 100}/${s * 100} ${align} at ${own}`;
+  const kids = [1, 0.5].flatMap((own) => cases.map((k) => rect(named(k, own), 100, 100, 50, 50, null, line({ fills: [solid('FF0000', k[0])], strokes: [solid('0000FF', k[1])], strokeAlign: k[2], opacity: own }))));
+  const { psd, warnings } = await run([canvas(...kids)]);
+  assert.deepEqual(warnings, []);
+  const alpha = (content) => (content.type === 'color' ? 1 : content.opacityStops[0].opacity);
+  for (const own of [1, 0.5]) {
+    for (const k of cases) {
+      const l = isOne(psd, named(k, own)), got = [l.opacity, alpha(l.vectorFill), alpha(l.vectorStroke.content), l.vectorStroke.opacity];
+      assert.ok(nearAll(got, [own * k[3], k[4], k[5], 1], 0.005), `${l.name}: ${got}`);
+      assert.equal(l.fillOpacity, undefined, 'Fill is not used next to a stroke');
+    }
+  }
+  // The shape is away from the origin, where a wrongly placed cut-out would cover the fill.
+  const outside = find(psd, '50/100 OUTSIDE at 1');
+  assert.deepEqual([[102, 125], [98, 125]].map(([x, y]) => pixel(outside, x - outside.left, y - outside.top).map((v) => Math.round(v / 127))), [[2, 0, 0, 1], [0, 0, 2, 2]]);
+  const both = find(psd, '50/50 INSIDE at 1');
+  assert.ok(near(pixel(both, 1, 25)[3], 191, 2) && near(pixel(both, 25, 25)[3], 128, 2), 'the overlap is denser');
+});
+await check('gradient paint opacity: fill stops, stroke stops and their own alpha', async () => {
+  const fading = (opacity) => ({ ...gradient('GRADIENT_LINEAR', RIGHT), opacity, gradientStops: [{ position: 0, color: { r: 1, g: 0, b: 0, a: 1 } }, { position: 1, color: { r: 0, g: 0, b: 1, a: 0.5 } }] });
+  const { psd } = await run([canvas(
+    rect('Both', 0, 0, 50, 50, null, line({ fills: [fading(0.5)], strokes: [fading(0.8)] })),
+    rect('Only', 0, 0, 50, 50, null, line({ strokes: [fading(0.5)], opacity: 0.5 })),
+  )]);
+  const both = isOne(psd, 'Both'), only = isOne(psd, 'Only', false), stops = (c) => c.opacityStops.map((s) => s.opacity);
+  assert.ok(both.opacity === 1 && nearAll(stops(both.vectorFill), [0.5, 0.25]) && nearAll(stops(both.vectorStroke.content), [0.8, 0.4]) && both.vectorStroke.opacity === 1);
+  assert.ok(near(only.opacity, 0.25, 0.005) && nearAll(stops(only.vectorStroke.content), [1, 0.5]) && only.vectorStroke.opacity === 1);
+});
+await check('a see-through fill uses Fill, unless a shadow or blend mode depends on it', async () => {
+  const half = (name, more) => rect(name, 0, 0, 50, 50, null, { fills: [solid('FF0000', 0.5)], ...more });
+  const { psd } = await run([canvas(half('Plain'), half('Faded', { opacity: 0.5 }), half('Shadow', { effects: [shadow(0, 4, 8)] }), half('Burn', { blendMode: 'COLOR_BURN' }), rect('Opaque', 0, 0, 50, 50), rect('Stroke', 0, 0, 50, 50, null, line({ strokes: [solid('000000', 0.5)] })))]);
+  for (const [name, opacity, fill] of [['Plain', 1, 0.5], ['Faded', 0.5, 0.5], ['Shadow', 0.5], ['Burn', 0.5], ['Opaque', 1], ['Stroke', 0.5]]) {
+    const l = find(psd, name);
+    assert.ok(near(l.opacity, opacity, 0.005) && (fill ? near(l.fillOpacity, fill, 0.005) : l.fillOpacity === undefined), `${name}: ${l.opacity}, ${l.fillOpacity}`);
+  }
+  const bare = await run([frame('F', 0, 0, 100, 100, [half('Painted')], { exportAsync: async () => { throw new Error('no'); } })]);
+  assert.ok(near(pixel(bare.psd, 20, 20)[3], 128, 2), 'the painted document uses Fill too');
+});
+await check('live shapes: type, box and radii', async () => {
+  const round = { fillGeometry: [] };
+  const kids = () => [
+    rect('Square', 10, 20, 60, 40), rect('Equal', 100, 20, 60, 40, 'FF0000', { ...round, cornerRadius: 8 }),
+    rect('Unequal', 200, 20, 60, 40, 'FF0000', { ...round, cornerRadius: mixed, topLeftRadius: 2, topRightRadius: 4, bottomRightRadius: 6, bottomLeftRadius: 8, ...line() }),
+    rect('Pill', 300, 20, 60, 40, 'FF0000', { ...round, cornerRadius: 999 }),
+    ellipse('Circle', 10, 100, 50, 50, 'FF0000', line()), ellipse('Oval', 100, 100, 80, 40, 'FF0000', { arcData: { startingAngle: 0, endingAngle: 2 * Math.PI, innerRadius: 0 } }),
+    frame('Card', 200, 100, 80, 60, [], { fills: [solid('FFFFFF')], ...round, cornerRadius: 10 }),
+  ];
+  const want = { Square: [1, [10, 20, 70, 60]], Equal: [2, [100, 20, 160, 60], [8, 8, 8, 8]], Unequal: [2, [200, 20, 260, 60], [2, 4, 6, 8]], Pill: [2, [300, 20, 360, 60], [20, 20, 20, 20]], Circle: [5, [10, 100, 60, 150]], Oval: [5, [100, 100, 180, 140]], Card: [2, [200, 100, 280, 160], [10, 10, 10, 10]] };
+  for (const scale of [1, 2]) {
+    const { psd } = await run([canvas(...kids())], { scale });
+    for (const [name, [type, box, radii]] of Object.entries(want)) {
+      const l = name === 'Card' ? find(psd, 'Card').children[0] : find(psd, name), o = origin(l), times = (list) => list.map((v) => v * scale);
+      assert.deepEqual([o.keyOriginType, o.keyOriginResolution, o.keyOriginShapeBoundingBox.top.units, o.keyShapeInvalidated, o.transform, o.keyOriginBoxCorners], [type, 72, 'Pixels', undefined, undefined, undefined], name);
+      assert.ok(nearAll(boxOf(l), times(box)), `${name} at ${scale}x: ${boxOf(l)}`);
+      if (radii) assert.ok(nearAll(radiiOf(l), times(radii)), `${name} at ${scale}x: ${radiiOf(l)}`);
+      else assert.equal(o.keyOriginRRectRadii, undefined);
+    }
+    for (const name of ['Unequal', 'Circle']) assert.equal(find(psd, name).vectorStroke.lineWidth.value, 4 * scale);
+  }
+});
+await check('turned and flipped boxes stay live with their radii moved; the rest are plain paths', async () => {
+  const radii = { cornerRadius: mixed, topLeftRadius: 2, topRightRadius: 4, bottomRightRadius: 6, bottomLeftRadius: 8, fillGeometry: [] };
+  const turn = (deg, x, y) => { const a = (deg * Math.PI) / 180; return { absoluteTransform: [[Math.cos(a), -Math.sin(a), x], [Math.sin(a), Math.cos(a), y]] }; };
+  const tri = [{ windingRule: 'NONZERO', data: 'M 25 0 L 50 50 L 0 50 Z' }];
+  const arc = (more) => ({ arcData: { startingAngle: 0, endingAngle: 2 * Math.PI, innerRadius: 0, ...more } });
+  const { psd } = await run([canvas(
+    rect('Quarter', 0, 0, 60, 40, 'FF0000', { ...radii, ...turn(90, 200, 100) }),
+    rect('Half', 0, 0, 60, 40, 'FF0000', { ...radii, ...turn(180, 200, 100) }),
+    rect('Flipped', 0, 0, 60, 40, 'FF0000', { ...radii, absoluteTransform: [[-1, 0, 200], [0, 1, 100]] }),
+    ellipse('Turned circle', 0, 0, 50, 50, 'FF0000', turn(30, 200, 100)),
+    rect('Turned', 0, 0, 60, 40, 'FF0000', turn(30, 200, 100)), ellipse('Turned oval', 0, 0, 60, 40, 'FF0000', turn(30, 200, 100)),
+    rect('Skewed', 0, 0, 60, 40, 'FF0000', { absoluteTransform: [[1, 0.5, 200], [0, 1, 100]] }), ellipse('Skewed circle', 0, 0, 50, 50, 'FF0000', { absoluteTransform: [[1, 0.5, 200], [0, 1, 100]] }),
+    ellipse('Arc', 0, 0, 50, 50, 'FF0000', arc({ endingAngle: Math.PI })), ellipse('Ring', 0, 0, 50, 50, 'FF0000', arc({ innerRadius: 0.5 })),
+    rect('Smooth', 0, 0, 60, 40, 'FF0000', { cornerRadius: 8, cornerSmoothing: 0.6, fillGeometry: [] }), rect('Smooth square', 0, 0, 60, 40, 'FF0000', { cornerSmoothing: 0.6 }),
+    ...['POLYGON', 'STAR', 'VECTOR', 'BOOLEAN_OPERATION'].map((t) => node(t, t, 0, 0, 50, 50, { fills: [solid('FF0000')], fillGeometry: tri })),
+    node('LINE', 'LINE', 0, 0, 50, 0, line({ strokeAlign: 'CENTER' })),
+    rect('Mismatch', 0, 0, 60, 40, 'FF0000', { fillGeometry: tri }),
+  )]);
+  for (const [name, box, want] of [['Quarter', [160, 100, 200, 160], [8, 2, 4, 6]], ['Half', [140, 60, 200, 100], [6, 8, 2, 4]], ['Flipped', [140, 100, 200, 140], [4, 2, 8, 6]]]) {
+    const l = find(psd, name);
+    assert.ok(origin(l).keyOriginType === 2 && nearAll(boxOf(l), box) && nearAll(radiiOf(l), want), `${name}: ${boxOf(l)} / ${radiiOf(l)}`);
+  }
+  const circle = find(psd, 'Turned circle'), mid = [200 + 25 * (Math.cos(Math.PI / 6) - 0.5), 100 + 25 * (0.5 + Math.cos(Math.PI / 6))];
+  assert.ok(origin(circle).keyOriginType === 5 && nearAll(boxOf(circle), [mid[0] - 25, mid[1] - 25, mid[0] + 25, mid[1] + 25]), `${boxOf(circle)}`);
+  assert.equal(origin(find(psd, 'Smooth square')).keyOriginType, 1);
+  for (const name of ['Turned', 'Turned oval', 'Skewed', 'Skewed circle', 'Arc', 'Ring', 'Smooth', 'POLYGON', 'STAR', 'VECTOR', 'BOOLEAN_OPERATION', 'LINE', 'Mismatch']) {
+    assert.ok(find(psd, name).vectorMask && !find(psd, name).vectorOrigination, `${name} is a plain path`);
+  }
+});
+await check('text keeps refusing gradient strokes', async () => {
+  const r = await run([textFrame(text('T', 0, 0, 50, 20, [{ characters: 'x' }], [['x', 15]], { strokes: [gradient('GRADIENT_LINEAR', RIGHT)], strokeWeight: 2 }))]);
+  assert.ok(find(r.psd, 'T').text && !find(r.psd, 'T').effects);
+  warned(r, 'T', /text stroke can't be written/);
 });
 await check('several fills become a named group', async () => {
   const { psd } = await run([frame('F', 0, 0, 100, 100, [rect('Multi', 0, 0, 10, 10, null, { fills: [solid('FF0000'), solid('00FF00', 0.5)] })])]);

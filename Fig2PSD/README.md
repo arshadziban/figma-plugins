@@ -12,6 +12,8 @@ Built with TypeScript, esbuild and [ag-psd](https://github.com/Agamnentzar/ag-ps
 - Turns every frame, group, component and instance into a Photoshop group with the same name.
 - Keeps text live, with its real PostScript font name. Fixed-width text becomes a resizable text box, without added line breaks.
 - Keeps shapes, solid fills, linear gradients, strokes, shadows, opacity and blend modes editable.
+- Keeps a shape and its stroke together as one shape layer. See [Strokes](#strokes) for the few that stay separate.
+- Writes upright rectangles, ellipses and frame backgrounds as live shapes, so their size and corner radius should stay editable.
 - Makes the canvas the size of the frame. Overflow stays outside it as bleed.
 - Exports at 1x or 2x, with or without hidden layers.
 - Lists the fonts you need in Photoshop, and everything that was changed or left out.
@@ -44,23 +46,41 @@ The compiled `dist/` folder is not committed, so build the plugin first.
 | Auto-width text | Point text | |
 | Fixed-width text | Text box | |
 | Font, size, colour, letter spacing, line height, alignment, paragraph spacing, underline, strikethrough, caps | The same type settings, per style run | Image for missing fonts, vertical text, or gradient and image text fills |
-| Rectangle, ellipse, polygon, star, vector, boolean | Shape layer. Corner radius is part of the path, and a boolean is one combined path | |
+| Upright rectangle, ellipse, frame background | Live shape layer: width, height and, for boxes, four corner radii. Quarter turns and flips count as upright, and a true circle is live at any angle | A plain path if it is turned, skewed, an arc, a ring or has smoothed corners |
+| Polygon, star, vector, line, boolean | Shape layer with a plain path. A boolean is one combined path | |
 | Solid fill, linear gradient | Shape fill | |
 | Radial and angular gradient | Pixels with a vector mask | |
 | Image fill (fill, fit, crop, tile) | Pixel layer, with a vector mask unless it is a plain rectangle | Image of the layer if it has adjustments |
 | Diamond gradient, pattern, video | Image of the layer | Dropped on a frame that contains text, and on hidden layers |
-| Several fills | One layer per fill, in a group | |
-| Uniform solid stroke | Shape stroke: width, position, caps, joins, dashes | |
-| Per-side, gradient, arrow or variable-width stroke | Separate filled shape | |
+| Several fills | One layer per fill, in a group. The stroke joins the top fill | |
+| Solid or linear gradient stroke | The shape's own stroke: width, position, caps, joins, dashes | A separate layer in some cases, see [Strokes](#strokes) |
+| Several solid strokes | One stroke in the combined colour, so they can't be edited one by one | |
 | Solid text stroke | Stroke layer style. The text colour's opacity becomes the layer's **Fill** setting, so it doesn't fade the stroke | Dropped if it isn't a plain solid stroke |
 | Drop shadow, inner shadow | Layer style | |
 | Layer blur, noise, texture, glass | Image of the layer | Dropped if the layer contains text, so the text stays live, and on hidden layers |
 | Background blur | Dropped | |
-| Frame clipping | Vector mask on the group, only if it hides something | |
+| Frame clipping | Vector mask on the group, only if it hides something. That includes the full text of a truncated layer. A centre or outside stroke stays out of the mask | |
 | Repeat (transform group) | Image of the layer, including its text, because the copies are not real layers in Figma | Left out if hidden |
 | Auto layout | Layers at their final positions. With "first on top" stacking, the layer order is turned around to match | |
 | Mask layer | Group with a vector mask (plain shapes) or pixel mask (everything else) | |
-| Opacity, blend mode, visibility, lock | The same | |
+| Layer opacity, blend mode, visibility, lock | The same | |
+| Fill opacity | The layer's **Fill** setting, or its Opacity if it has a shadow or a blend mode that treats the two differently. With a stroke, see [Strokes](#strokes) | |
+
+## Strokes
+
+These strokes can't be part of their shape:
+
+| Stroke | Becomes |
+| --- | --- |
+| On an image, radial or angular fill | A separate shape with only a stroke, still editable |
+| On a frame that clips, when Figma shows some of its content on the stroke, also in a rounded corner. Shadows count as far as they can be seen; cut-off text, masked parts and layers scrolled out of view don't count | The same, on top of the children, because Figma draws it there |
+| On an open vector that also has a fill | The same |
+| The second and later strokes, if one of them is a gradient | The same. A Photoshop shape holds one stroke |
+| On a top fill with its own blend mode | The same |
+| With its own blend mode | A separate filled outline |
+| Different widths per side, arrows on open paths, brush, dynamic or variable width, mixed joins, radial or angular gradient | A separate filled outline |
+
+Photoshop has no separate opacity setting for a shape's stroke. Where the fill and the stroke need different opacities, the see-through one is stored as a gradient between two equal colours with lowered opacity stops. To recolour it, change both colour stops.
 
 ## Limits
 
@@ -73,7 +93,7 @@ The compiled `dist/` folder is not committed, so build the plugin first.
 - **Hidden layers** can't be turned into images, because Figma doesn't export them. They keep what is editable.
 - **Size** is limited to 16384 px per side and 100 megapixels. Large 2x exports use a lot of memory.
 - **Colour** is 8-bit RGB. There is no CMYK, 16-bit or PSB export.
-- **Not included:** artboards, smart objects, live corner radius, auto layout rules, adjustment layers, editable radial gradients, editable vertical text, text on a path, links and prototypes.
+- **Not included:** artboards, smart objects, live corner radius on turned or smoothed shapes, auto layout rules, adjustment layers, editable radial gradients, editable vertical text, text on a path, links and prototypes.
 
 ## Adjusting for Photoshop
 
@@ -87,6 +107,9 @@ Every assumption about how Photoshop displays the file is in [`src/photoshop.ts`
 | `MAX_SIDE`, `MAX_PIXELS` | The largest export allowed |
 | `shadowToPhotoshop()` | Shadow angle, distance, size and choke |
 | `gradientAngle()`, `gradientSpan()`, `GRADIENT_PLACEMENT` | Linear gradient direction and length |
+| `liveOrigin()` | The settings that make a shape live |
+| `TRANSLUCENT_STROKE` | How a see-through stroke is stored: gradient stops or the stroke's opacity value |
+| `gradientStrokeBox()` | The area a gradient stroke is spread over |
 
 ## Photoshop checklist
 
@@ -100,7 +123,13 @@ Run `npm run samples`, then open the files in `Fig2PSD/dist/samples/`. Magenta g
 6. `06-shadows`: does each shadow fall the way its label says, with similar softness, and appear under Layer Style? If not, adjust `shadowToPhotoshop()`.
 7. `07-masks-clipping`: is the overflow hidden, and can the masks be edited?
 8. `08-nested-groups`: do all 10 levels appear? If not, lower `MAX_GROUP_DEPTH`.
-9. Export a real frame from Figma and compare it at 100% with a Figma PNG of the same frame.
+9. `09-live-shapes`:
+   - Click a rounded rectangle. Does **Properties** show W, H and four corner radii, and does changing one redraw the shape? If not, adjust `liveOrigin()`.
+   - Does the circle stay a live ellipse when resized? Can stroke colours and widths be changed?
+   - Does each opacity pair match its label, also where the stroke overlaps the fill? If not, try `TRANSLUCENT_STROKE = "opacity"`.
+   - Do the gradient strokes run the way their labels say? If not, adjust `gradientStrokeBox()`.
+10. Export a real card, button and circle with strokes, at 1x and 2x. Is each stroke part of its shape, apart from the [exceptions](#strokes)?
+11. Export a real frame from Figma and compare it at 100% with a Figma PNG of the same frame.
 
 ## Development
 

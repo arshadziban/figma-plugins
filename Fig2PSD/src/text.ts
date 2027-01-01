@@ -29,7 +29,12 @@ function parseTransform(s: string | undefined): Mat {
 export interface Line {
   y: number; // baseline, from the top of the text box
   length: number; // characters on it
+  text: string;
 }
+
+/** How far letters typically reach above and below their baseline, in font sizes. */
+export const LINE_ASCENT = 0.93;
+export const LINE_DESCENT = 0.23;
 
 /** The lines of a text layer, top to bottom. Figma writes each line (and style run) as a positioned <tspan>. */
 export function textLines(svg: string, toLocal: Mat): Line[] {
@@ -48,10 +53,12 @@ export function textLines(svg: string, toLocal: Mat): Line[] {
     const x = parseFloat(attr(` ${attrs}`, "x") ?? ""), y = parseFloat(attr(` ${attrs}`, "y") ?? "");
     if (isNaN(x) || isNaN(y)) continue;
     const at = apply(mul(toLocal, m), x, y).y;
-    const length = unescapeXml(content ?? "").replace(/\n/g, "").length;
+    const text = unescapeXml(content ?? "").replace(/\n/g, ""), length = text.length;
     const same = lines.find((l) => Math.abs(l.y - at) < 0.5);
-    if (same) same.length += length;
-    else lines.push({ y: at, length });
+    if (same) {
+      same.length += length;
+      same.text += text;
+    } else lines.push({ y: at, length, text });
   }
   return lines.sort((a, b) => a.y - b.y);
 }
@@ -101,7 +108,7 @@ export function layoutText(t: TextModel): TextLayout {
   if (lines.length) return { baseline: lines[0]!.y, lastBaseline: lines[lines.length - 1]!.y, leading, firstLineSize, lineHeight };
 
   // No measurement (hidden text can't be exported): place the line from typical font metrics.
-  const ascent = 0.93 * firstLineSize, descent = 0.23 * firstLineSize;
+  const ascent = LINE_ASCENT * firstLineSize, descent = LINE_DESCENT * firstLineSize;
   const first = (lineHeight - ascent - descent) / 2 + ascent;
   const rest = (text.split("\n").length - 1) * (lineHeight + t.paragraphSpacing);
   const spare = Math.max(t.h - lineHeight - rest, 0);

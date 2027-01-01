@@ -6,7 +6,7 @@ import { BLEND } from "./model";
 import type { DocModel, EffectModel, GradientStop, LayerModel, RGB01, ShapeFill, StrokeModel, TextRun, Warning } from "./model";
 import type { Painted, Pixels } from "./paint";
 import { isPlainRect, parseOutline, pathBounds, toBezierPaths, type Box } from "./paths";
-import { GRADIENT_PLACEMENT, gradientAngle, gradientSpan, shadowToPhotoshop } from "./photoshop";
+import { GRADIENT_PLACEMENT, TRANSLUCENT_STROKE, gradientAngle, gradientSpan, gradientStrokeBox, liveOrigin, shadowToPhotoshop } from "./photoshop";
 import { toTextData } from "./text";
 
 const rgb = (c: RGB01): RGB => ({ r: c.r * 255, g: c.g * 255, b: c.b * 255 });
@@ -25,8 +25,28 @@ function sample(stops: GradientStop[], t: number): GradientStop {
   return { position: t, alpha: mix(a.alpha, b.alpha), color: { r: mix(a.color.r, b.color.r), g: mix(a.color.g, b.color.g), b: mix(a.color.b, b.color.b) } };
 }
 
+type Linear = Extract<ShapeFill, { type: "linear" }>;
+
+/** Photoshop's gradient settings for stops that are already placed on its line. */
+const gradientContent = (angle: number, stops: GradientStop[]): VectorContent => ({
+  type: "solid",
+  name: "Custom",
+  style: "linear",
+  angle,
+  ...GRADIENT_PLACEMENT,
+  dither: false,
+  reverse: false,
+  smoothness: 1,
+  colorStops: stops.map((s) => ({ color: rgb(s.color), location: s.position, midpoint: 0.5 })),
+  opacityStops: stops.map((s) => ({ opacity: s.alpha, location: s.position, midpoint: 0.5 })),
+});
+
+/** One colour. Photoshop's plain colours have no opacity, so a see-through one is a gradient between two equal stops. */
+const colorContent = (color: RGB01, alpha: number): VectorContent =>
+  alpha >= 1 ? { type: "color", color: rgb(color) } : gradientContent(0, [{ position: 0, color, alpha }, { position: 1, color, alpha }]);
+
 /** Null when the gradient can't be laid onto Photoshop's line (no length, or a shape with no area). */
-export function toGradient(fill: Extract<ShapeFill, { type: "linear" }>, box: Box): VectorContent | null {
+export function toGradient(fill: Linear, box: Box): VectorContent | null {
   const dx = fill.to.x - fill.from.x, dy = fill.to.y - fill.from.y, length = Math.hypot(dx, dy);
   const span = gradientSpan(box.x1 - box.x0, box.y1 - box.y0, dx, dy);
   if (!(length > 1e-6) || !(span > 1e-6) || !isFinite(span) || !fill.stops.length) return null;
@@ -37,26 +57,19 @@ export function toGradient(fill: Extract<ShapeFill, { type: "linear" }>, box: Bo
   const sorted = [...fill.stops].sort((a, b) => a.position - b.position);
   const inside = sorted.filter((s) => s.position > start + 1e-6 && s.position < end - 1e-6);
   const stops = [sample(sorted, start), ...inside, sample(sorted, end)].map((s) => ({ ...s, position: (s.position - start) / (end - start) }));
-  return {
-    type: "solid",
-    name: "Custom",
-    style: "linear",
-    angle: gradientAngle(dx, dy),
-    ...GRADIENT_PLACEMENT,
-    dither: false,
-    reverse: false,
-    smoothness: 1,
-    colorStops: stops.map((s) => ({ color: rgb(s.color), location: s.position, midpoint: 0.5 })),
-    opacityStops: stops.map((s) => ({ opacity: s.alpha, location: s.position, midpoint: 0.5 })),
-  };
+  return gradientContent(gradientAngle(dx, dy), stops);
 }
 
 // ---- Strokes and effects --------------------------------------------------------------------
 
 const alignOf = (s: StrokeModel) => ({ INSIDE: "inside", CENTER: "center", OUTSIDE: "outside" } as const)[s.align];
 
-function vectorStroke(s: StrokeModel | undefined, filled: boolean): Layer["vectorStroke"] {
-  if (!s) return undefined;
+/** `box` is the path's own, without the stroke. */
+function vectorStroke(s: StrokeModel, filled: boolean, box: Box): Layer["vectorStroke"] {
+  // The opacity goes into the stops or into the stroke's own setting, never into both.
+  const inStops = TRANSLUCENT_STROKE === "gradient";
+  const alpha = inStops ? s.opacity : 1;
+  const gradient = s.gradient && toGradient({ ...s.gradient, stops: s.gradient.stops.map((g) => ({ ...g, alpha: g.alpha * alpha })) }, gradientStrokeBox(box, s));
   return {
     strokeEnabled: true,
     fillEnabled: filled,
@@ -71,8 +84,8 @@ function vectorStroke(s: StrokeModel | undefined, filled: boolean): Layer["vecto
     // Photoshop counts dashes in stroke widths.
     lineDashSet: s.dashes.map((d) => ({ units: "None" as const, value: d / s.width })),
     blendMode: "normal",
-    opacity: s.opacity,
-    content: { type: "color", color: rgb(s.color) },
+    opacity: inStops ? 1 : s.opacity,
+    content: gradient ?? colorContent(s.color, alpha),
     resolution: 72,
   };
 }
@@ -152,12 +165,12 @@ function toLayer(l: LayerModel, o: Output): Layer | null {
     return layer;
   }
 
+  // Photoshop's "Fill" setting: unlike opacity, it leaves layer styles such as a text stroke alone.
+  if (l.fillOpacity !== undefined) layer.fillOpacity = l.fillOpacity;
   const pixels = o.painted.layers.get(l);
   if (pixels) Object.assign(layer, place(pixels));
   if (l.kind === "png") return pixels ? layer : null;
   if (l.kind === "text") {
-    // Photoshop's "Fill" setting: unlike opacity, it leaves layer styles such as the stroke alone.
-    if (l.fillOpacity !== undefined) layer.fillOpacity = l.fillOpacity;
     layer.text = toTextData(l, o.scale, o.psName);
     return layer;
   }
@@ -170,15 +183,18 @@ function toLayer(l: LayerModel, o: Output): Layer | null {
     if (!pixels) return null;
     return isPlainRect(paths) ? layer : { ...layer, vectorMask };
   }
-  const fill: VectorContent | null = !l.fill ? null : l.fill.type === "solid" ? { type: "color", color: rgb(l.fill.color) } : toGradient(l.fill, box);
+  const fill: VectorContent | null = !l.fill ? null : l.fill.type === "solid" ? colorContent(l.fill.color, l.fill.alpha ?? 1) : toGradient(l.fill, box);
   // A gradient that can't be remapped keeps its painted pixels behind the same outline.
   if (l.fill && !fill && !l.stroke) return pixels ? { ...layer, vectorMask } : null;
+  // Live settings that disagree with the path would redraw the shape somewhere else when edited.
+  const live = l.live && (["x0", "y0", "x1", "y1"] as const).every((k) => Math.abs(l.live!.box[k] - box[k]) <= 0.5) ? l.live : undefined;
   return {
     ...layer,
     vectorMask,
+    ...(live ? { vectorOrigination: { keyDescriptorList: [liveOrigin(live)] } } : {}),
     // A stroke-only shape still needs a fill colour on record; `fillEnabled` turns it off.
     vectorFill: fill ?? { type: "color", color: l.stroke ? rgb(l.stroke.color) : { r: 0, g: 0, b: 0 } },
-    ...(l.stroke ? { vectorStroke: vectorStroke(l.stroke, !!fill) } : {}),
+    ...(l.stroke ? { vectorStroke: vectorStroke(l.stroke, !!fill, box) } : {}),
   };
 }
 

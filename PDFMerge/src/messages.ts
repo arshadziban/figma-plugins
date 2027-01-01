@@ -18,8 +18,13 @@ export interface LinkInfo {
 
 export type MainToUi =
   | { type: 'selection'; frames: FrameInfo[] }
-  | { type: 'thumb'; id: string; bytes: Uint8Array }
+  | { type: 'thumb'; id: string; bytes: Uint8Array | null }
+  | { type: 'progress'; message: string; percent: number }
   | { type: 'page'; index: number; total: number; bytes: Uint8Array; links: LinkInfo[] }
   | { type: 'error'; message: string };
 
-export type UiToMain = { type: 'export'; ids: string[] } | { type: 'cancel' } | { type: 'close' };
+export type UiToMain =
+  | { type: 'ready' }
+  | { type: 'export'; ids: string[] }
+  | { type: 'cancel' }
+  | { type: 'close' };

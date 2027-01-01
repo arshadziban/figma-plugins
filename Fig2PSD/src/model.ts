@@ -27,7 +27,8 @@ export interface GradientStop {
 }
 
 export type ShapeFill =
-  | { type: "solid"; color: RGB01 }
+  // `alpha` fades only the fill, for a shape whose stroke has an opacity of its own.
+  | { type: "solid"; color: RGB01; alpha?: number }
   // `from` and `to` are where the gradient is 0 and 1; colours run square to that line.
   | { type: "linear"; from: Point; to: Point; stops: GradientStop[] };
 
@@ -43,7 +44,8 @@ export type PixelFill =
     };
 
 export interface StrokeModel {
-  color: RGB01;
+  color: RGB01; // the first stop's colour when there is a gradient
+  gradient?: Extract<ShapeFill, { type: "linear" }>;
   opacity: number;
   width: number;
   align: "INSIDE" | "CENTER" | "OUTSIDE";
@@ -72,6 +74,7 @@ interface LayerBase {
   opacity: number;
   blend: string; // Figma BlendMode
   effects: EffectModel[];
+  fillOpacity?: number; // Photoshop's "Fill": fades the contents but not the layer styles
 }
 
 export interface GroupModel extends LayerBase {
@@ -88,9 +91,17 @@ export interface MaskModel {
   layers: LayerModel[];
 }
 
+/** A rectangle or ellipse whose size and corners stay editable in Photoshop, in document pixels. */
+export interface LiveShape {
+  type: "rect" | "ellipse";
+  box: { x0: number; y0: number; x1: number; y1: number };
+  radii: [number, number, number, number]; // top left, top right, bottom right, bottom left
+}
+
 export interface ShapeModel extends LayerBase {
   kind: "shape";
   outline: Outline;
+  live?: LiveShape;
   fill?: ShapeFill;
   stroke?: StrokeModel;
 }
@@ -145,7 +156,6 @@ export interface TextModel extends LayerBase {
   svgMatrix?: Mat; // SVG space to text box space
   glyphs: Outline; // Figma's outlines, for the preview
   strokes: StrokeModel[];
-  fillOpacity?: number; // fades the letters but not the strokes; only set when there are strokes
 }
 
 export type LayerModel = GroupModel | ShapeModel | PixelModel | PngModel | TextModel;

@@ -87,6 +87,20 @@ function trace(ctx: CanvasRenderingContext2D, { subs }: ParsedPath) {
   }
 }
 
+/**
+ * Draws one surface onto another. In canvas pixels, not document coordinates: @napi-rs/canvas, which
+ * draws the samples, puts the image in the wrong place when a shifted origin meets a blend mode.
+ */
+function stamp(on: Surface, by: Surface, mode: GlobalCompositeOperation, alpha = 1) {
+  const { ctx } = on;
+  ctx.save();
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.globalAlpha = alpha;
+  ctx.globalCompositeOperation = mode;
+  ctx.drawImage(by.canvas, by.left - on.left, by.top - on.top);
+  ctx.restore();
+}
+
 /** Fills with the current fillStyle; `m` is the space that style is defined in. */
 function fillPaths(ctx: CanvasRenderingContext2D, paths: ParsedPath[], m?: Mat) {
   for (const p of paths) {
@@ -104,7 +118,7 @@ function addStops(g: CanvasGradient, stops: GradientStop[]) {
 }
 
 function vectorStyle(ctx: CanvasRenderingContext2D, fill: ShapeFill): string | CanvasGradient {
-  if (fill.type === "solid") return css(fill.color);
+  if (fill.type === "solid") return css(fill.color, fill.alpha);
   const { from, to, stops } = fill;
   return addStops(ctx.createLinearGradient(from.x, from.y, to.x, to.y), stops);
 }
@@ -162,7 +176,7 @@ export function createPainter(env: CanvasEnv, doc: { width: number; height: numb
     if (!layer) return;
     const { ctx } = layer;
     const outlined = stroke.align !== "CENTER";
-    ctx.strokeStyle = css(stroke.color);
+    ctx.strokeStyle = stroke.gradient ? vectorStyle(ctx, stroke.gradient) : css(stroke.color);
     ctx.lineWidth = stroke.width * (outlined ? 2 : 1);
     ctx.lineCap = stroke.cap === "ROUND" ? "round" : stroke.cap === "SQUARE" ? "square" : "butt";
     ctx.lineJoin = stroke.join === "ROUND" ? "round" : stroke.join === "BEVEL" ? "bevel" : "miter";
@@ -176,12 +190,9 @@ export function createPainter(env: CanvasEnv, doc: { width: number; height: numb
       const shape = surface(box)!;
       shape.ctx.fillStyle = "#000";
       fillPaths(shape.ctx, paths);
-      ctx.globalCompositeOperation = stroke.align === "INSIDE" ? "destination-in" : "destination-out";
-      ctx.drawImage(shape.canvas, shape.left, shape.top);
+      stamp(layer, shape, stroke.align === "INSIDE" ? "destination-in" : "destination-out");
     }
-    s.ctx.globalAlpha = stroke.opacity;
-    s.ctx.drawImage(layer.canvas, layer.left, layer.top);
-    s.ctx.globalAlpha = 1;
+    stamp(s, layer, "source-over", stroke.opacity);
   };
 
   const drawImageFill = async (ctx: CanvasRenderingContext2D, fill: Extract<PixelFill, { type: "image" }>) => {
@@ -318,11 +329,7 @@ export function createPainter(env: CanvasEnv, doc: { width: number; height: numb
   const compose = async (target: Surface, layers: LayerModel[]) => {
     const { width, height } = target.canvas;
     const area: Box = { x0: target.left, y0: target.top, x1: target.left + width, y1: target.top + height };
-    const keep = (s: Surface, by: Surface) => {
-      s.ctx.globalCompositeOperation = "destination-in";
-      s.ctx.drawImage(by.canvas, by.left, by.top);
-      s.ctx.globalCompositeOperation = "source-over";
-    };
+    const keep = (s: Surface, by: Surface) => stamp(s, by, "destination-in");
     for (const l of layers) {
       if (!l.visible) continue;
       let s: Surface | null;
@@ -351,11 +358,7 @@ export function createPainter(env: CanvasEnv, doc: { width: number; height: numb
       }
       const blend = BLEND[l.blend as keyof typeof BLEND] ?? "normal";
       const mode = { "pass through": "source-over", normal: "source-over", "linear dodge": "lighter", "linear burn": "multiply" }[blend as string] ?? blend.replace(" ", "-");
-      target.ctx.globalAlpha = l.opacity * (l.kind === "text" ? l.fillOpacity ?? 1 : 1);
-      target.ctx.globalCompositeOperation = mode as GlobalCompositeOperation;
-      target.ctx.drawImage(s.canvas, s.left, s.top);
-      target.ctx.globalAlpha = 1;
-      target.ctx.globalCompositeOperation = "source-over";
+      stamp(target, s, mode as GlobalCompositeOperation, l.opacity * (l.fillOpacity ?? 1));
     }
   };
 

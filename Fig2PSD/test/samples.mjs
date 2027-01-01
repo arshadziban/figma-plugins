@@ -232,5 +232,60 @@ await sample('08-nested-groups', 480, 480, [nest(1)], (psd) => {
   assert.deepEqual(groups.map((g) => [g.name, g.depth]), Array.from({ length: lib.MAX_GROUP_DEPTH }, (_, i) => [`Level ${i + 1}`, i]));
 });
 
-console.log(failures ? `${failures} failed` : `\n8 samples written to ${out}`);
+// ---- 09 Live shapes --------------------------------------------------------------------------
+/** What the plugin makes of an upright rectangle or ellipse: a path plus its editable size and corners. */
+const liveRect = (x, y, w, h, radii = [0, 0, 0, 0]) => ({ outline: { paths: [lib.roundedRect(w, h, radii)], matrix: at(x, y) }, live: { type: 'rect', box: { x0: x, y0: y, x1: x + w, y1: y + h }, radii } });
+const liveOval = (x, y, w, h) => ({ outline: { paths: [lib.ellipsePath(w, h)], matrix: at(x, y) }, live: { type: 'ellipse', box: { x0: x, y0: y, x1: x + w, y1: y + h }, radii: [0, 0, 0, 0] } });
+const YELLOW = 'FFE08A', RED = 'D02020', BLUE = '2459D6';
+const see = (hex, alpha) => ({ ...solid(hex), alpha });
+const TURN = Math.PI / 9;
+const items = [
+  ['square corners, 120 x 80', (x, y) => liveRect(x, y, 120, 80), { fill: solid(BLUE) }],
+  ['radius 16', (x, y) => liveRect(x, y, 120, 80, [16, 16, 16, 16]), { fill: solid(BLUE) }],
+  ['radii 0, 10, 20, 30 clockwise', (x, y) => liveRect(x, y, 120, 80, [0, 10, 20, 30]), { fill: solid(BLUE) }],
+  ['circle, 80 wide', (x, y) => liveOval(x, y, 80, 80), { fill: solid(BLUE) }],
+  ['oval, 120 x 80', (x, y) => liveOval(x, y, 120, 80), { fill: solid(BLUE) }],
+  ['60 x 40, radius 10 at 2x', (x, y) => liveRect(x, y, 120, 80, [20, 20, 20, 20]), { fill: solid(YELLOW), stroke: stroke(RED, 6, 'INSIDE') }],
+  ['inside stroke 10', (x, y) => liveRect(x, y, 120, 80, [16, 16, 16, 16]), { fill: solid(YELLOW), stroke: stroke(RED, 10, 'INSIDE') }],
+  ['centre stroke 10', (x, y) => liveRect(x, y, 120, 80, [16, 16, 16, 16]), { fill: solid(YELLOW), stroke: stroke(RED, 10, 'CENTER') }],
+  ['outside stroke 10', (x, y) => liveRect(x, y, 120, 80, [16, 16, 16, 16]), { fill: solid(YELLOW), stroke: stroke(RED, 10, 'OUTSIDE') }],
+  ['circle, dashes 12-6, width 4', (x, y) => liveOval(x, y, 80, 80), { fill: solid(YELLOW), stroke: stroke(RED, 4, 'CENTER', { dashes: [12, 6] }) }],
+  ['stroke red left, blue right', (x, y) => liveRect(x, y, 120, 80), { fill: solid(YELLOW), stroke: (x, y) => stroke('E0202A', 12, 'INSIDE', { gradient: linear(x, y, x + 120, y) }) }],
+  ['stroke red top, blue bottom', (x, y) => liveOval(x, y, 80, 80), { fill: solid(YELLOW), stroke: (x, y) => stroke('E0202A', 12, 'OUTSIDE', { gradient: linear(x, y, x, y + 80) }) }],
+  ['stroke only', (x, y) => liveRect(x, y, 120, 80, [16, 16, 16, 16]), { stroke: stroke(RED, 6, 'CENTER') }],
+  ['fill 100, stroke 50, inside', (x, y) => liveRect(x, y, 120, 80), { fill: solid(BLUE), stroke: stroke(RED, 16, 'INSIDE', { opacity: 0.5 }) }],
+  ['fill 50, stroke 100, inside', (x, y) => liveRect(x, y, 120, 80), { fill: see(BLUE, 0.5), stroke: stroke(RED, 16, 'INSIDE') }],
+  ['fill 50, stroke 50, inside', (x, y) => liveRect(x, y, 120, 80), { fill: see(BLUE, 0.5), stroke: stroke(RED, 16, 'INSIDE', { opacity: 0.5 }) }],
+  ['fill 50, stroke 50, outside', (x, y) => liveRect(x, y, 120, 80), { fill: solid(BLUE), stroke: stroke(RED, 16, 'OUTSIDE'), opacity: 0.5 }],
+  ['fill 50, no stroke (Fill 50%)', (x, y) => liveRect(x, y, 120, 80), { fill: solid(BLUE), fillOpacity: 0.5 }],
+  ['turned 20 degrees: a plain path', (x, y) => ({ outline: { paths: [lib.roundedRect(100, 60, [12, 12, 12, 12])], matrix: [Math.cos(TURN), Math.sin(TURN), -Math.sin(TURN), Math.cos(TURN), x + 20, y] } }), { fill: solid(YELLOW), stroke: stroke(RED, 4, 'INSIDE') }],
+].map(([name, path, look], i) => {
+  const x = 50 + (i % 4) * 240, y = 70 + Math.floor(i / 4) * 160;
+  return { name, x, y, layer: { ...base(name), kind: 'shape', ...path(x, y), ...look, ...(typeof look.stroke === 'function' ? { stroke: look.stroke(x, y) } : {}) } };
+});
+await sample('09-live-shapes', 980, 860, [
+  // The line shows through whatever is see-through.
+  ...[3, 4].map((row) => guideLine(`line behind row ${row + 1}`, 20, 70 + row * 160 + 40, 940, 2)),
+  ...items.flatMap((s) => [s.layer, label(s.name, s.x - 20, s.y - 45)]),
+], (psd) => {
+  for (const { name, layer } of items) {
+    const got = find(psd, name), o = got.vectorOrigination?.keyDescriptorList[0];
+    assert.equal(!!o, !!layer.live, `${name}: live`);
+    assert.equal(!!got.vectorStroke, !!layer.stroke, `${name}: stroke`);
+    if (layer.stroke) assert.deepEqual([got.vectorStroke.fillEnabled, got.vectorStroke.opacity], [!!layer.fill, 1], name);
+    if (!o) continue;
+    const { box, radii, type } = layer.live, rounded = radii.some((r) => r > 0), r = o.keyOriginRRectRadii, b = o.keyOriginShapeBoundingBox;
+    assert.equal(o.keyOriginType, type === 'ellipse' ? 5 : rounded ? 2 : 1, name);
+    assert.ok(nearAll([b.left, b.top, b.right, b.bottom].map((v) => v.value), [box.x0, box.y0, box.x1, box.y1]), name);
+    if (rounded) assert.ok(nearAll([r.topLeft, r.topRight, r.bottomRight, r.bottomLeft].map((v) => v.value), radii), name);
+  }
+  const alpha = (content) => (content.type === 'color' ? 1 : content.opacityStops[0].opacity);
+  for (const [name, ...want] of [['fill 100, stroke 50, inside', 1, 1, 0.5], ['fill 50, stroke 100, inside', 1, 0.5, 1], ['fill 50, stroke 50, inside', 1, 0.5, 0.5], ['fill 50, stroke 50, outside', 0.5, 1, 1]]) {
+    const l = find(psd, name);
+    assert.ok(nearAll([l.opacity, alpha(l.vectorFill), alpha(l.vectorStroke.content)], want, 0.005), name);
+  }
+  assert.ok(near(find(psd, 'fill 50, no stroke (Fill 50%)').fillOpacity, 0.5, 0.005));
+});
+
+console.log(failures ? `${failures} failed` : `\n9 samples written to ${out}`);
 process.exitCode = failures ? 1 : 0;
