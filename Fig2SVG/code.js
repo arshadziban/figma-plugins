@@ -1,9 +1,9 @@
-// LiveSVG — export SVG with live (editable) text for Illustrator.
+// Fig2SVG — export SVG with live (editable) text for Illustrator.
 // The main thread exports each selected layer as an SVG string with text NOT
 // outlined, and samples every font used so the UI can rewrite font-family to
 // the exact PostScript names Illustrator matches fonts by.
 
-figma.showUI(__html__, { width: 360, height: 480, title: "LiveSVG", themeColors: true });
+figma.showUI(__html__, { width: 360, height: 480, title: "Fig2SVG", themeColors: true });
 
 function textNodesIn(node) {
   if (node.type === "TEXT") return [node];
@@ -56,10 +56,13 @@ function collectFonts(node, fonts) {
 // Figma's PDF export embeds each font under its real PostScript name
 // (e.g. "Arial-BoldMT", "TimesNewRomanPSMT"). Export a tiny PDF of one text
 // layer per font so the UI can read the exact name Illustrator looks for.
-async function samplePdfs(fonts) {
+async function samplePdfs(fonts, onProgress) {
   const out = [];
   const cache = new Map();
-  for (const f of Object.values(fonts)) {
+  const list = Object.values(fonts);
+  const total = list.length;
+  for (let i = 0; i < total; i++) {
+    const f = list[i];
     let pdf = null;
     if (f.sample) {
       if (!cache.has(f.sample.id)) {
@@ -72,6 +75,7 @@ async function samplePdfs(fonts) {
       pdf = cache.get(f.sample.id);
     }
     out.push({ key: f.key, family: f.family, style: f.style, weight: f.weight, italic: f.italic, pdf });
+    if (onProgress) onProgress(i + 1, total);
   }
   return out;
 }
@@ -170,19 +174,23 @@ function layerList(node, out, isRoot, ctx, owner) {
   return out;
 }
 
-async function addRasters(rasters, origin) {
-  for (const { node, entry } of rasters) {
+async function addRasters(rasters, origin, onProgress) {
+  const total = rasters.length;
+  for (let i = 0; i < total; i++) {
+    const { node, entry } = rasters[i];
     const rb = node.absoluteRenderBounds;
-    if (!rb || !rb.width || !rb.height) continue;
-    const scale = Math.min(2, 4096 / Math.max(rb.width, rb.height));
-    try {
-      // The PNG includes the layer's own opacity and is cut to ancestor clips,
-      // matching absoluteRenderBounds.
-      const png = await node.exportAsync({ format: "PNG", constraint: { type: "SCALE", value: scale } });
-      entry.raster = { png, x: rb.x - origin.x, y: rb.y - origin.y, w: rb.width, h: rb.height };
-    } catch (e) {
-      // Keep Figma's filter if the PNG can't be made.
+    if (rb && rb.width && rb.height) {
+      const scale = Math.min(2, 4096 / Math.max(rb.width, rb.height));
+      try {
+        // The PNG includes the layer's own opacity and is cut to ancestor clips,
+        // matching absoluteRenderBounds.
+        const png = await node.exportAsync({ format: "PNG", constraint: { type: "SCALE", value: scale } });
+        entry.raster = { png, x: rb.x - origin.x, y: rb.y - origin.y, w: rb.width, h: rb.height };
+      } catch (e) {
+        // Keep Figma's filter if the PNG can't be made.
+      }
     }
+    if (onProgress) onProgress(i + 1, total);
   }
 }
 
@@ -203,14 +211,34 @@ figma.on("selectionchange", selectionInfo);
 selectionInfo();
 
 figma.ui.onmessage = async (msg) => {
+  if (!msg) return;
+
+  if (msg.type === "ready") {
+    selectionInfo();
+    return;
+  }
+
   if (msg.type === "export") {
     const files = [];
     const fonts = {};
-    const ids = msg.ids || [];
-    for (let i = 0; i < ids.length; i++) {
+    const ids = Array.isArray(msg.ids) ? msg.ids : [];
+    if (!ids.length) {
+      figma.ui.postMessage({ type: "error", message: "No layers selected to export." });
+      return;
+    }
+
+    const totalIds = ids.length;
+    for (let i = 0; i < totalIds; i++) {
       const node = await figma.getNodeByIdAsync(ids[i]);
       if (!node || typeof node.exportAsync !== "function") continue;
-      figma.ui.postMessage({ type: "progress", message: `Exporting ${node.name} (${i + 1}/${ids.length})…` });
+      const startPct = (i / totalIds) * 60;
+      const endPct = ((i + 1) / totalIds) * 60;
+      figma.ui.postMessage({
+        type: "progress",
+        stage: "export",
+        message: `Exporting ${node.name} (${i + 1}/${totalIds})…`,
+        percent: Math.max(2, Math.round(startPct)),
+      });
       try {
         const svg = await node.exportAsync({
           format: "SVG_STRING",
@@ -227,8 +255,22 @@ figma.ui.onmessage = async (msg) => {
         const ctx = { rasters: [] };
         const layers = layerList(node, [], true, ctx);
         if (origin && ctx.rasters.length) {
-          figma.ui.postMessage({ type: "progress", message: `Rendering effects in ${node.name}…` });
-          await addRasters(ctx.rasters, origin);
+          const midPct = startPct + (endPct - startPct) * 0.5;
+          figma.ui.postMessage({
+            type: "progress",
+            stage: "raster",
+            message: `Rendering effects in ${node.name} (1/${ctx.rasters.length})…`,
+            percent: Math.round(midPct),
+          });
+          await addRasters(ctx.rasters, origin, (done, total) => {
+            const pct = midPct + (done / total) * (endPct - midPct);
+            figma.ui.postMessage({
+              type: "progress",
+              stage: "raster",
+              message: `Rendering effects in ${node.name} (${done}/${total})…`,
+              percent: Math.round(pct),
+            });
+          });
         }
         files.push({ name: node.name, svg, layers, artboard: origin ? artboardFor(node, origin) : null });
       } catch (err) {
@@ -236,11 +278,36 @@ figma.ui.onmessage = async (msg) => {
         return;
       }
     }
-    figma.ui.postMessage({ type: "progress", message: "Reading exact font names…" });
-    figma.ui.postMessage({ type: "exported", files, fonts: await samplePdfs(fonts) });
+
+    if (!files.length) {
+      figma.ui.postMessage({ type: "error", message: "Selected layers could not be exported." });
+      return;
+    }
+
+    const fontCount = Object.keys(fonts).length;
+    let sampledFonts = [];
+    if (fontCount > 0) {
+      figma.ui.postMessage({
+        type: "progress",
+        stage: "fonts",
+        message: `Reading font names (1/${fontCount})…`,
+        percent: 62,
+      });
+      sampledFonts = await samplePdfs(fonts, (done, total) => {
+        figma.ui.postMessage({
+          type: "progress",
+          stage: "fonts",
+          message: `Reading font names (${done}/${total})…`,
+          percent: Math.round(62 + (done / total) * 13),
+        });
+      });
+    }
+
+    figma.ui.postMessage({ type: "exported", files, fonts: sampledFonts });
+    return;
   }
 
-  if (msg.type === "resize") {
-    figma.ui.resize(360, Math.min(Math.max(msg.height, 200), 700));
+  if (msg.type === "resize" && typeof msg.height === "number" && Number.isFinite(msg.height)) {
+    figma.ui.resize(360, Math.min(Math.max(Math.round(msg.height), 240), 640));
   }
 };

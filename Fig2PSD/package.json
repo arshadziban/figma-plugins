@@ -1,0 +1,22 @@
+{
+  "name": "fig2psd",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Figma plugin: exports selected layers as an editable Photoshop PSD (text, shapes, groups, masks, layer styles)",
+  "scripts": {
+    "build": "node esbuild.config.mjs",
+    "watch": "node esbuild.config.mjs --watch",
+    "typecheck": "tsc --noEmit",
+    "test": "node test/run.mjs",
+    "samples": "node test/samples.mjs"
+  },
+  "devDependencies": {
+    "@figma/plugin-typings": "^1.100.0",
+    "@napi-rs/canvas": "^0.1.65",
+    "esbuild": "^0.24.0",
+    "typescript": "^5.6.0"
+  },
+  "dependencies": {
+    "ag-psd": "^28.0.0"
+  }
+}

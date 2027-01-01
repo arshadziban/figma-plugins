@@ -2,208 +2,671 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <title>LiveSVG</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Fig2SVG</title>
   <style>
-    /* Uses Figma's theme tokens (themeColors: true) so the panel matches
-       Figma in light and dark mode. Fallbacks = Figma light theme. */
+    /* Figma injects --figma-color-* when shown with themeColors: true, so the
+       panel matches light and dark themes automatically. Fallbacks = light. */
     :root {
       --bg: var(--figma-color-bg, #ffffff);
-      --bg-2: var(--figma-color-bg-secondary, #f5f5f5);
-      --bg-hover: var(--figma-color-bg-hover, #f0f0f0);
-      --border: var(--figma-color-border, #e6e6e6);
-      --text: var(--figma-color-text, #1e1e1e);
-      --text-2: var(--figma-color-text-secondary, #666666);
+      --bg-2: var(--figma-color-bg-secondary, #f7f8fa);
+      --bg-hover: var(--figma-color-bg-hover, #f1f3f6);
+      --text: var(--figma-color-text, #111827);
+      --text-2: var(--figma-color-text-secondary, #6b7280);
       --text-3: var(--figma-color-text-tertiary, #8c8c8c);
+      --border: var(--figma-color-border, #e5e7eb);
+      --border-strong: var(--figma-color-border-strong, #cbd1d9);
+      --border-hover: color-mix(in srgb, var(--text) 35%, var(--border));
+      --focus: var(--figma-color-border-selected, #0d99ff);
       --brand: var(--figma-color-bg-brand, #0d99ff);
       --brand-hover: var(--figma-color-bg-brand-hover, #007be5);
+      --brand-soft: color-mix(in srgb, var(--brand) 14%, transparent);
       --on-brand: var(--figma-color-text-onbrand, #ffffff);
-      --brand-text: var(--figma-color-text-brand, #007be5);
-      --ok: var(--figma-color-text-success, #14ae5c);
-      --ok-bg: var(--figma-color-bg-success-tertiary, #e5f4ec);
-      --warn: var(--figma-color-text-warning, #b86200);
-      --warn-bg: var(--figma-color-bg-warning-tertiary, #fff1e3);
-      --danger: var(--figma-color-text-danger, #dc3412);
-      --toggle-off: var(--figma-color-bg-tertiary, #d9d9d9);
+      --ok: var(--figma-color-text-success, #007a3d);
+      --ok-bg: color-mix(in srgb, var(--ok) 14%, transparent);
+      --warn: color-mix(in srgb, var(--figma-color-text-warning, #b86200) 85%, var(--text));
+      --warn-bg: color-mix(in srgb, var(--figma-color-text-warning, #b86200) 14%, transparent);
+      --danger: color-mix(in srgb, var(--figma-color-text-danger, #dc3412) 85%, var(--text));
+      --danger-bg: color-mix(in srgb, var(--figma-color-text-danger, #dc3412) 12%, transparent);
+      --radius-card: 8px;
+      --radius: 6px;
+      color-scheme: light;
     }
+    :root.figma-dark { color-scheme: dark; }
+
     *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body { height: 100%; width: 100%; }
     body {
+      background: var(--bg);
+      color: var(--text);
       font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-      font-size: 11px; line-height: 16px; color: var(--text); background: var(--bg);
-      -webkit-font-smoothing: antialiased; user-select: none;
+      font-size: 12px;
+      line-height: 16px;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      -webkit-font-smoothing: antialiased;
+      user-select: none;
     }
+    button, input { font: inherit; color: inherit; }
     svg { display: block; flex-shrink: 0; }
+    :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+    .hidden { display: none !important; }
 
     /* Header */
-    .header { display: flex; align-items: center; gap: 10px; padding: 14px 16px 12px; border-bottom: 1px solid var(--border); }
-    .mark { width: 28px; height: 28px; border-radius: 7px; background: var(--brand); color: var(--on-brand); display: grid; place-items: center; }
-    .title { font-size: 13px; font-weight: 600; line-height: 18px; }
-    .subtitle { color: var(--text-2); }
+    .header {
+      flex-shrink: 0;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 12px 16px;
+      border-bottom: 1px solid var(--border);
+      background: var(--bg);
+    }
+    .mark {
+      width: 30px;
+      height: 30px;
+      border-radius: 7px;
+      background: var(--brand);
+      color: var(--on-brand);
+      display: grid;
+      place-items: center;
+      flex-shrink: 0;
+    }
+    .header-text { min-width: 0; }
+    .title {
+      font-size: 14px;
+      line-height: 18px;
+      font-weight: 600;
+      letter-spacing: -0.01em;
+    }
+    .subtitle {
+      margin-top: 1px;
+      font-size: 11px;
+      line-height: 15px;
+      color: var(--text-2);
+    }
 
-    /* Sections */
-    .section { padding: 12px 16px; border-bottom: 1px solid var(--border); }
-    .section-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
-    .section-title { font-weight: 600; }
-    .count { color: var(--text-3); }
+    /* Scrollable main area */
+    .main {
+      flex: 1;
+      min-height: 0;
+      overflow-x: hidden;
+      overflow-y: auto;
+      scrollbar-width: thin;
+      scrollbar-color: var(--border-strong) transparent;
+    }
+    .main-inner {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      padding: 12px 16px 14px;
+    }
 
-    /* Layer list */
-    .layers { border: 1px solid var(--border); border-radius: 6px; max-height: 168px; overflow-y: auto; }
-    .layer { display: flex; align-items: center; gap: 8px; height: 32px; padding: 0 10px; }
+    /* Cards */
+    .card {
+      min-width: 0;
+      padding: 12px;
+      border: 1px solid var(--border);
+      border-radius: var(--radius-card);
+      background: var(--bg-2);
+    }
+    .card-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 8px;
+    }
+    .card-title {
+      font-size: 12px;
+      line-height: 16px;
+      font-weight: 600;
+    }
+    .card-meta {
+      font-size: 11px;
+      line-height: 16px;
+      color: var(--text-2);
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
+
+    /* Layers list & states */
+    .layers {
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      background: var(--bg);
+      max-height: 176px;
+      overflow-y: auto;
+      scrollbar-width: thin;
+      scrollbar-color: var(--border-strong) transparent;
+    }
+    .layer {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-height: 34px;
+      padding: 0 10px;
+      transition: background 0.1s;
+    }
     .layer + .layer { border-top: 1px solid var(--border); }
     .layer:hover { background: var(--bg-hover); }
-    .layer svg { color: var(--text-3); }
-    .layer-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .layer-meta { color: var(--text-3); font-variant-numeric: tabular-nums; white-space: nowrap; }
-    .chip { display: inline-flex; align-items: center; gap: 3px; height: 16px; padding: 0 5px; border-radius: 4px; background: var(--bg-2); color: var(--text-2); white-space: nowrap; }
-    .chip.none { color: var(--text-3); }
-    .empty { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 20px 12px; border: 1px dashed var(--border); border-radius: 6px; color: var(--text-3); text-align: center; }
-    .empty svg { color: var(--text-3); }
+    .layer svg { color: var(--text-2); }
+    .layer-name {
+      flex: 1;
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      font-weight: 500;
+    }
+    .layer-meta {
+      font-size: 11px;
+      color: var(--text-2);
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
+    .chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 3px;
+      height: 18px;
+      padding: 0 6px;
+      border-radius: 4px;
+      background: var(--brand-soft);
+      color: var(--brand);
+      font-size: 10px;
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+    .chip.none {
+      background: var(--bg-2);
+      color: var(--text-3);
+      font-weight: 500;
+    }
 
-    /* Settings rows with switches */
-    .setting { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding: 6px 0; cursor: pointer; }
-    .setting-text b { display: block; font-weight: 500; }
-    .setting-text span { color: var(--text-2); }
-    .switch { position: relative; flex-shrink: 0; width: 26px; height: 14px; margin-top: 1px; }
-    .switch input { position: absolute; opacity: 0; inset: 0; margin: 0; cursor: pointer; }
-    .switch i { position: absolute; inset: 0; border-radius: 7px; background: var(--toggle-off); transition: background .15s; pointer-events: none; }
-    .switch i::after { content: ""; position: absolute; top: 2px; left: 2px; width: 10px; height: 10px; border-radius: 50%; background: #fff; transition: transform .15s; box-shadow: 0 1px 2px rgba(0,0,0,.2); }
-    .switch input:checked + i { background: var(--brand); }
-    .switch input:checked + i::after { transform: translateX(12px); }
-    .switch input:focus-visible + i { outline: 2px solid var(--brand); outline-offset: 2px; }
+    .empty, .loading-state {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      padding: 18px 14px;
+      border: 1px dashed var(--border-strong);
+      border-radius: var(--radius);
+      background: var(--bg);
+      text-align: center;
+    }
+    .empty svg { color: var(--text-2); }
+    .empty-title {
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text);
+    }
+    .empty-text {
+      font-size: 11px;
+      line-height: 15px;
+      color: var(--text-2);
+      max-width: 240px;
+    }
+    .loading-state {
+      flex-direction: row;
+      border-style: solid;
+      border-color: var(--border);
+      color: var(--text-2);
+      font-size: 11px;
+    }
+    .spinner-inline {
+      width: 12px;
+      height: 12px;
+      border: 1.5px solid var(--border-strong);
+      border-top-color: var(--brand);
+      border-radius: 50%;
+      flex-shrink: 0;
+      animation: spin 0.7s linear infinite;
+    }
 
-    /* Footer / action */
-    .footer { padding: 12px 16px 14px; }
-    .btn { display: flex; align-items: center; justify-content: center; gap: 6px; width: 100%; height: 32px; border: none; border-radius: 6px; background: var(--brand); color: var(--on-brand); font: inherit; font-weight: 500; cursor: pointer; }
-    .btn:hover:not(:disabled) { background: var(--brand-hover); }
-    .btn:disabled { opacity: .4; cursor: default; }
-    .btn.busy { opacity: 1; cursor: progress; }
-    .spinner { width: 12px; height: 12px; border: 1.5px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: spin .7s linear infinite; }
-    @keyframes spin { to { transform: rotate(360deg); } }
-    .status { display: flex; align-items: center; gap: 6px; min-height: 16px; margin-top: 8px; color: var(--text-2); }
-    .status:empty { display: none; }
-    .status.ok { color: var(--ok); }
-    .status.error { color: var(--danger); }
+    /* Settings */
+    .settings-list {
+      display: flex;
+      flex-direction: column;
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      background: var(--bg);
+      overflow: hidden;
+    }
+    .setting {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 9px 10px;
+      cursor: pointer;
+      transition: background 0.1s;
+    }
+    .setting + .setting { border-top: 1px solid var(--border); }
+    .setting:hover:not(.disabled) { background: var(--bg-hover); }
+    .setting.disabled { opacity: 0.55; cursor: not-allowed; }
+    .setting-text { min-width: 0; }
+    .setting-text b {
+      display: block;
+      font-size: 12px;
+      line-height: 16px;
+      font-weight: 500;
+    }
+    .setting-text span {
+      display: block;
+      margin-top: 2px;
+      font-size: 11px;
+      line-height: 15px;
+      color: var(--text-2);
+    }
+    .switch-input {
+      appearance: none;
+      -webkit-appearance: none;
+      flex-shrink: 0;
+      position: relative;
+      width: 30px;
+      height: 18px;
+      border: 1px solid var(--border-strong);
+      border-radius: 9px;
+      background: var(--bg-2);
+      cursor: pointer;
+      transition: background 0.15s, border-color 0.15s;
+    }
+    .switch-input::after {
+      content: "";
+      position: absolute;
+      top: 2px;
+      left: 2px;
+      width: 12px;
+      height: 12px;
+      border-radius: 50%;
+      background: var(--text-2);
+      transition: transform 0.15s, background 0.15s;
+    }
+    .switch-input:checked {
+      background: var(--brand);
+      border-color: var(--brand);
+    }
+    .switch-input:checked::after {
+      background: var(--on-brand);
+      transform: translateX(12px);
+    }
+    .switch-input:disabled { cursor: not-allowed; }
 
-    /* Font report */
-    .report { padding: 12px 16px 14px; border-top: 1px solid var(--border); }
-    .fonts { border: 1px solid var(--border); border-radius: 6px; overflow: hidden; }
-    .font { display: grid; grid-template-columns: 1fr auto; gap: 1px 8px; align-items: center; padding: 7px 10px; }
+    /* Fonts report */
+    .fonts {
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      background: var(--bg);
+      max-height: 176px;
+      overflow-y: auto;
+      scrollbar-width: thin;
+      scrollbar-color: var(--border-strong) transparent;
+    }
+    .font {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      gap: 2px 8px;
+      align-items: center;
+      padding: 8px 10px;
+    }
     .font + .font { border-top: 1px solid var(--border); }
-    .font-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
-    .font-ps { grid-column: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-3); font-family: "SF Mono", Menlo, Consolas, monospace; font-size: 10px; user-select: text; }
-    .tag { grid-row: 1 / span 2; grid-column: 2; height: 18px; padding: 0 6px; border-radius: 4px; font-size: 10px; font-weight: 500; line-height: 18px; }
+    .font-name {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      font-weight: 500;
+    }
+    .font-ps {
+      grid-column: 1;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      color: var(--text-2);
+      font-family: "SF Mono", Menlo, Consolas, monospace;
+      font-size: 10px;
+      line-height: 14px;
+      user-select: text;
+      -webkit-user-select: text;
+    }
+    .tag {
+      grid-row: 1 / span 2;
+      grid-column: 2;
+      height: 18px;
+      padding: 0 6px;
+      border-radius: 4px;
+      font-size: 10px;
+      font-weight: 600;
+      line-height: 18px;
+      white-space: nowrap;
+    }
     .tag.exact { background: var(--ok-bg); color: var(--ok); }
     .tag.guess { background: var(--warn-bg); color: var(--warn); }
-    .hidden { display: none !important; }
+
+    /* Sticky footer */
+    .footer {
+      flex-shrink: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      padding: 12px 16px;
+      border-top: 1px solid var(--border);
+      background: var(--bg);
+    }
+    .feedback { display: flex; flex-direction: column; gap: 6px; }
+    .feedback:empty { display: none; }
+
+    /* Progress bar */
+    .progress-box {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      padding: 8px 10px;
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      background: var(--bg-2);
+    }
+    .progress-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 11px;
+      line-height: 15px;
+    }
+    .progress-label {
+      min-width: 0;
+      flex: 1;
+      font-weight: 500;
+      color: var(--text);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .progress-pct {
+      flex-shrink: 0;
+      color: var(--text-2);
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+    }
+    .progress-track {
+      height: 4px;
+      border-radius: 2px;
+      background: var(--border);
+      overflow: hidden;
+    }
+    .progress-fill {
+      height: 100%;
+      width: 0%;
+      border-radius: 2px;
+      background: var(--brand);
+      transition: width 0.16s ease-out;
+    }
+
+    /* Status banner */
+    .status {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 7px 10px;
+      border-radius: var(--radius);
+      font-size: 11px;
+      line-height: 15px;
+      font-weight: 500;
+      color: var(--text-2);
+      background: var(--bg-2);
+      border: 1px solid var(--border);
+    }
+    .status:empty { display: none; }
+    .status span { min-width: 0; overflow-wrap: anywhere; }
+    .status.ok {
+      color: var(--ok);
+      background: var(--ok-bg);
+      border-color: color-mix(in srgb, var(--ok) 25%, transparent);
+    }
+    .status.error {
+      color: var(--danger);
+      background: var(--danger-bg);
+      border-color: color-mix(in srgb, var(--danger) 25%, transparent);
+    }
+
+    /* Primary action button */
+    .btn {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      width: 100%;
+      height: 36px;
+      padding: 0 14px;
+      border: 1px solid transparent;
+      border-radius: var(--radius);
+      background: var(--brand);
+      color: var(--on-brand);
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.12s;
+    }
+    .btn:hover:not(:disabled) { background: var(--brand-hover); }
+    .btn:disabled {
+      background: var(--bg-2);
+      border-color: var(--border);
+      color: var(--text-3);
+      cursor: default;
+    }
+    .btn.busy {
+      background: var(--brand);
+      border-color: transparent;
+      color: var(--on-brand);
+      opacity: 0.9;
+      cursor: progress;
+    }
+    .btn-label {
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .spinner {
+      display: none;
+      flex-shrink: 0;
+      width: 13px;
+      height: 13px;
+      border: 1.75px solid currentColor;
+      border-right-color: transparent;
+      border-radius: 50%;
+      animation: spin 0.7s linear infinite;
+    }
+    .btn.busy .spinner { display: inline-block; }
+
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        animation: none !important;
+        transition: none !important;
+      }
+    }
   </style>
 </head>
 <body>
-  <header class="header">
-    <div class="mark">
-      <svg width="16" height="16" viewBox="0 0 16 16" fill="none"><path d="M3 3.5h10M8 3.5V13M6 13h4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+  <header class="header" id="header">
+    <div class="mark" aria-hidden="true">
+      <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
+        <rect x="2" y="2" width="12" height="12" rx="2.5" stroke="currentColor" stroke-width="1.4" opacity="0.45"/>
+        <path d="M5 5.25h6M8 5.25v5.75M6.5 11h3" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+      </svg>
     </div>
-    <div>
-      <div class="title">LiveSVG</div>
-      <div class="subtitle">Export SVG with editable text for Illustrator</div>
+    <div class="header-text">
+      <h1 class="title">Fig2SVG</h1>
+      <p class="subtitle">Export SVG with editable text for Illustrator</p>
     </div>
   </header>
 
-  <section class="section">
-    <div class="section-head">
-      <div class="section-title">Layers</div>
-      <div class="count" id="count"></div>
+  <main class="main" id="main">
+    <div class="main-inner" id="mainInner">
+      <section class="card" aria-labelledby="layersTitle">
+        <div class="card-head">
+          <h2 class="card-title" id="layersTitle">Layers</h2>
+          <div class="card-meta" id="count"></div>
+        </div>
+        <div id="list"></div>
+      </section>
+
+      <section class="card" aria-labelledby="settingsTitle">
+        <div class="card-head">
+          <h2 class="card-title" id="settingsTitle">Settings</h2>
+        </div>
+        <div class="settings-list">
+          <label class="setting" id="settingFonts">
+            <div class="setting-text">
+              <b>Match Figma fonts exactly</b>
+              <span>Uses each font's real PostScript name so Illustrator picks the same font and weight</span>
+            </div>
+            <input type="checkbox" role="switch" class="switch-input" id="optFonts" checked />
+          </label>
+          <label class="setting" id="settingNames">
+            <div class="setting-text">
+              <b>Keep layer names</b>
+              <span>Figma layer names become object names in Illustrator</span>
+            </div>
+            <input type="checkbox" role="switch" class="switch-input" id="optNames" checked />
+          </label>
+        </div>
+      </section>
+
+      <section class="card hidden" id="fontsBox" aria-labelledby="fontsTitle">
+        <div class="card-head">
+          <h2 class="card-title" id="fontsTitle">Fonts</h2>
+          <div class="card-meta" id="fontSummary"></div>
+        </div>
+        <div class="fonts" id="fonts"></div>
+      </section>
     </div>
-    <div id="list"></div>
-  </section>
+  </main>
 
-  <section class="section">
-    <div class="section-head"><div class="section-title">Settings</div></div>
-    <label class="setting">
-      <div class="setting-text"><b>Match Figma fonts exactly</b><span>Uses each font's real PostScript name so Illustrator picks the same font and weight</span></div>
-      <span class="switch"><input type="checkbox" id="optFonts" checked /><i></i></span>
-    </label>
-    <label class="setting">
-      <div class="setting-text"><b>Keep layer names</b><span>Figma layer names become object names in Illustrator</span></div>
-      <span class="switch"><input type="checkbox" id="optNames" checked /><i></i></span>
-    </label>
-  </section>
-
-  <footer class="footer">
-    <button class="btn" id="exportBtn" disabled>Export SVG</button>
-    <div class="status" id="status"></div>
+  <footer class="footer" id="footer">
+    <div class="feedback" aria-live="polite">
+      <div class="progress-box hidden" id="progressBox">
+        <div class="progress-head">
+          <span class="progress-label" id="progressLabel">Exporting…</span>
+          <span class="progress-pct" id="progressPct">0%</span>
+        </div>
+        <div class="progress-track" id="progressBar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+          <div class="progress-fill" id="progressFill"></div>
+        </div>
+      </div>
+      <div class="status" id="status"></div>
+    </div>
+    <button type="button" class="btn" id="exportBtn" disabled>
+      <span class="spinner" aria-hidden="true"></span>
+      <span class="btn-label" id="exportBtnLabel">Export SVG</span>
+    </button>
   </footer>
-
-  <section class="report hidden" id="fontsBox">
-    <div class="section-head">
-      <div class="section-title">Fonts</div>
-      <div class="count" id="fontSummary"></div>
-    </div>
-    <div class="fonts" id="fonts"></div>
-  </section>
 
 <script>
   let nodes = [];
+  let selectionLoaded = false;
   let busy = false;
+  let activeExportOpts = { useFontNames: true, keepNames: true };
+  let lastWindowHeight = 0;
+
   const $ = (id) => document.getElementById(id);
   const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+  const nextTick = () => new Promise((r) => setTimeout(r, 0));
 
   const ICONS = {
-    FRAME: '<path d="M4.5 1.5v11M9.5 1.5v11M1.5 4.5h11M1.5 9.5h11" stroke="currentColor"/>',
-    GROUP: '<path d="M2 4V2h2M10 2h2v2M12 10v2h-2M4 12H2v-2" stroke="currentColor"/>',
-    COMPONENT: '<path d="M7 1.5 9 3.5 7 5.5 5 3.5zM3.5 5 5.5 7 3.5 9 1.5 7zM10.5 5 12.5 7 10.5 9 8.5 7zM7 8.5 9 10.5 7 12.5 5 10.5z" stroke="currentColor"/>',
-    TEXT: '<path d="M2.5 3h9M7 3v8.5" stroke="currentColor" stroke-width="1.2"/>',
-    OTHER: '<path d="M3 11 11 3" stroke="currentColor"/><circle cx="3" cy="11" r="1.5" stroke="currentColor"/><circle cx="11" cy="3" r="1.5" stroke="currentColor"/>',
+    FRAME: '<path d="M4.5 1.5v11M9.5 1.5v11M1.5 4.5h11M1.5 9.5h11" stroke="currentColor" stroke-width="1.15" stroke-linecap="round"/>',
+    GROUP: '<path d="M2 4V2h2M10 2h2v2M12 10v2h-2M4 12H2v-2" stroke="currentColor" stroke-width="1.15" stroke-linecap="round" stroke-linejoin="round"/>',
+    COMPONENT: '<path d="M7 1.5 9 3.5 7 5.5 5 3.5zM3.5 5 5.5 7 3.5 9 1.5 7zM10.5 5 12.5 7 10.5 9 8.5 7zM7 8.5 9 10.5 7 12.5 5 10.5z" stroke="currentColor" stroke-width="1.1" stroke-linejoin="round"/>',
+    TEXT: '<path d="M2.5 3h9M7 3v8.5M5.25 11.5h3.5" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/>',
+    OTHER: '<path d="M3 11 11 3" stroke="currentColor" stroke-width="1.15"/><circle cx="3" cy="11" r="1.5" stroke="currentColor" stroke-width="1.15"/><circle cx="11" cy="3" r="1.5" stroke="currentColor" stroke-width="1.15"/>',
   };
   const iconFor = (type) => {
     const key = type === "INSTANCE" ? "COMPONENT" : type === "SECTION" ? "FRAME" : ICONS[type] ? type : "OTHER";
-    return `<svg width="14" height="14" viewBox="0 0 14 14" fill="none">${ICONS[key]}</svg>`;
+    return `<svg width="14" height="14" viewBox="0 0 14 14" fill="none" aria-hidden="true">${ICONS[key]}</svg>`;
   };
 
   function setStatus(text, kind) {
     const icon = kind === "ok"
-      ? '<svg width="12" height="12" viewBox="0 0 12 12" fill="none"><path d="m2.5 6.2 2.3 2.3 4.7-5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>'
+      ? '<svg width="13" height="13" viewBox="0 0 12 12" fill="none" aria-hidden="true"><path d="m2.5 6.2 2.3 2.3 4.7-5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>'
       : kind === "error"
-      ? '<svg width="12" height="12" viewBox="0 0 12 12" fill="none"><circle cx="6" cy="6" r="5" stroke="currentColor"/><path d="M6 3.5v3M6 8.3v.2" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>'
+      ? '<svg width="13" height="13" viewBox="0 0 12 12" fill="none" aria-hidden="true"><circle cx="6" cy="6" r="4.8" stroke="currentColor" stroke-width="1.2"/><path d="M6 3.5v3M6 8.3v.2" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>'
       : "";
     $("status").innerHTML = text ? icon + `<span>${esc(text)}</span>` : "";
     $("status").className = "status" + (kind ? " " + kind : "");
+    fitWindow();
+  }
+
+  function setProgress(percent, label) {
+    const pct = Math.max(0, Math.min(100, Math.round(typeof percent === "number" && !isNaN(percent) ? percent : 0)));
+    $("progressFill").style.width = pct + "%";
+    $("progressBar").setAttribute("aria-valuenow", String(pct));
+    $("progressPct").textContent = pct + "%";
+    if (label) $("progressLabel").textContent = label;
   }
 
   function setBusy(on, label) {
     busy = on;
     const btn = $("exportBtn");
     btn.classList.toggle("busy", on);
+    btn.setAttribute("aria-busy", String(on));
+    $("optFonts").disabled = on;
+    $("optNames").disabled = on;
+    $("settingFonts").classList.toggle("disabled", on);
+    $("settingNames").classList.toggle("disabled", on);
+    $("progressBox").classList.toggle("hidden", !on);
+
     if (on) {
       btn.disabled = true;
-      btn.innerHTML = `<span class="spinner"></span>${esc(label || "Exporting…")}`;
+      $("exportBtnLabel").textContent = label || "Exporting…";
     } else {
+      setProgress(0, "Exporting…");
       render();
     }
+    fitWindow();
   }
 
   function render() {
     const btn = $("exportBtn");
     const texts = nodes.reduce((s, n) => s + n.textCount, 0);
-    $("count").textContent = nodes.length ? `${nodes.length} selected · ${texts} text` : "";
+    $("count").textContent = selectionLoaded && nodes.length ? `${nodes.length} selected · ${texts} text` : "";
+
     if (!busy) {
-      btn.disabled = nodes.length === 0;
-      btn.textContent = nodes.length > 1 ? `Export ${nodes.length} SVGs as ZIP` : "Export SVG";
+      btn.disabled = !selectionLoaded || nodes.length === 0;
+      $("exportBtnLabel").textContent = nodes.length > 1 ? `Export ${nodes.length} SVGs as ZIP` : "Export SVG";
     }
-    if (!nodes.length) {
-      $("list").innerHTML = `<div class="empty">
-        <svg width="20" height="20" viewBox="0 0 20 20" fill="none"><path d="M4 3l11 6.5-5 1.2-2.3 4.8z" stroke="currentColor" stroke-linejoin="round"/></svg>
-        Select frames or layers on the canvas</div>`;
+
+    if (!selectionLoaded) {
+      $("list").innerHTML = `<div class="loading-state"><span class="spinner-inline" aria-hidden="true"></span><span>Reading selection…</span></div>`;
+      fitWindow();
       return;
     }
+
+    if (!nodes.length) {
+      $("list").innerHTML = `<div class="empty">
+        <svg width="20" height="20" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M4.5 3.5l11 6.5-5 1.2-2.3 4.8z" stroke="currentColor" stroke-width="1.35" stroke-linejoin="round"/></svg>
+        <div class="empty-title">No layers selected</div>
+        <div class="empty-text">Select one or more frames or layers on the canvas to export.</div>
+      </div>`;
+      fitWindow();
+      return;
+    }
+
     $("list").innerHTML = `<div class="layers">${nodes.map((n) => `
       <div class="layer">
         ${iconFor(n.type)}
         <div class="layer-name" title="${esc(n.name)}">${esc(n.name)}</div>
         <div class="layer-meta">${n.width} × ${n.height}</div>
-        <div class="chip ${n.textCount ? "" : "none"}">${n.textCount} Tt</div>
+        <div class="chip ${n.textCount ? "" : "none"}" title="${n.textCount} editable text layer${n.textCount === 1 ? "" : "s"}">${n.textCount} text</div>
       </div>`).join("")}</div>`;
+    fitWindow();
   }
-
-  render();
 
   // ── SVG clean-up for Illustrator ─────────────────────────────
   const WEIGHT_NAMES = { 100: "Thin", 200: "ExtraLight", 300: "Light", 400: "Regular", 500: "Medium", 600: "SemiBold", 700: "Bold", 800: "ExtraBold", 900: "Black" };
@@ -528,7 +991,7 @@
       let out = img;
       if (!(exact && plainRect)) {
         const clip = doc.createElementNS(SVG_NS, "clipPath");
-        clip.setAttribute("id", `livesvg_imgclip${clipN++}`);
+        clip.setAttribute("id", `fig2svg_imgclip${clipN++}`);
         const c = shape.cloneNode(false);
         for (const a of ["id", "fill", "fill-opacity", "opacity", "stroke", "stroke-width", "transform", "style"]) c.removeAttribute(a);
         clip.appendChild(c);
@@ -831,43 +1294,110 @@
   }
 
   // ── Wiring ───────────────────────────────────────────────────
+  function fitWindow() {
+    const header = $("header");
+    const mainInner = $("mainInner");
+    const footer = $("footer");
+    if (!header || !mainInner || !footer) return;
+    const nextHeight = Math.ceil(header.offsetHeight + mainInner.scrollHeight + footer.offsetHeight);
+    if (!nextHeight || nextHeight === lastWindowHeight) return;
+    lastWindowHeight = nextHeight;
+    parent.postMessage({ pluginMessage: { type: "resize", height: nextHeight } }, "*");
+  }
+
   $("exportBtn").onclick = () => {
     if (busy || !nodes.length) return;
+    activeExportOpts = {
+      useFontNames: $("optFonts").checked,
+      keepNames: $("optNames").checked,
+    };
     $("fontsBox").classList.add("hidden");
     setStatus("");
     setBusy(true, "Exporting…");
-    parent.postMessage({ pluginMessage: { type: "export", ids: nodes.map((n) => n.id), keepNames: $("optNames").checked } }, "*");
+    setProgress(2, "Starting export…");
+    parent.postMessage({
+      pluginMessage: {
+        type: "export",
+        ids: nodes.map((n) => n.id),
+        keepNames: activeExportOpts.keepNames,
+      },
+    }, "*");
   };
 
   window.onmessage = (e) => {
-    const msg = e.data.pluginMessage;
+    const msg = e.data && e.data.pluginMessage;
     if (!msg) return;
-    if (msg.type === "selection") { nodes = msg.nodes; render(); }
-    if (msg.type === "progress" && busy) setBusy(true, msg.message);
-    if (msg.type === "error") { setBusy(false); setStatus(msg.message, "error"); }
+    if (msg.type === "selection") {
+      selectionLoaded = true;
+      nodes = Array.isArray(msg.nodes) ? msg.nodes : [];
+      render();
+      return;
+    }
+    if (msg.type === "progress" && busy) {
+      setProgress(typeof msg.percent === "number" ? msg.percent : 0, msg.message);
+      return;
+    }
+    if (msg.type === "error") {
+      setBusy(false);
+      setStatus(msg.message || "Export failed", "error");
+      return;
+    }
     if (msg.type === "exported") {
-      handleExported(msg).catch((err) => { setBusy(false); setStatus(err.message || "Export failed", "error"); });
+      handleExported(msg).catch((err) => {
+        setBusy(false);
+        setStatus((err && err.message) || "Export failed", "error");
+      });
     }
   };
 
   async function handleExported(msg) {
+    try {
+      const rawFiles = Array.isArray(msg.files) ? msg.files : [];
+      if (!rawFiles.length) {
+        setBusy(false);
+        setStatus("Nothing to export", "error");
+        return;
+      }
+
+      const { useFontNames, keepNames } = activeExportOpts;
       const usedFonts = new Map(), usedNames = new Set(), enc = new TextEncoder();
+
+      setProgress(76, "Resolving font names…");
+      await nextTick();
       const fonts = resolveFonts(msg.fonts || []);
-      const files = msg.files.map((f) => ({
-        name: safeName(f.name, usedNames),
-        text: fixSvg(f.svg, fonts, $("optFonts").checked, usedFonts, $("optNames").checked, f.layers, f.artboard),
-      }));
+
+      const files = [];
+      const total = rawFiles.length;
+      const needsZip = total > 1;
+      const optEnd = needsZip ? 92 : 98;
+      for (let i = 0; i < total; i++) {
+        const f = rawFiles[i];
+        const pct = Math.round(78 + ((i + 0.5) / total) * (optEnd - 78));
+        setProgress(pct, `Optimizing SVG (${i + 1}/${total})…`);
+        await nextTick();
+        files.push({
+          name: safeName(f.name, usedNames),
+          text: fixSvg(f.svg, fonts, useFontNames, usedFonts, keepNames, f.layers, f.artboard),
+        });
+      }
 
       // Images stay embedded in the SVG, exactly as Figma exports them.
       let saved;
       if (files.length === 1) {
+        setProgress(100, "Saving SVG…");
+        await nextTick();
         download(new Blob([files[0].text], { type: "image/svg+xml" }), files[0].name);
         saved = `Saved ${files[0].name}`;
       } else if (files.length > 1) {
+        setProgress(95, "Creating ZIP archive…");
+        await nextTick();
         const zip = buildZip(files.map((f) => ({ name: f.name, data: enc.encode(f.text) })));
-        download(new Blob([zip], { type: "application/zip" }), "livesvg-export.zip");
-        saved = `Saved ${files.length} SVGs as livesvg-export.zip`;
+        setProgress(100, "Saving ZIP archive…");
+        await nextTick();
+        download(new Blob([zip], { type: "application/zip" }), "fig2svg-export.zip");
+        saved = `Saved ${files.length} SVGs as fig2svg-export.zip`;
       }
+
       setBusy(false);
       setStatus(saved || "Nothing to export", saved ? "ok" : "error");
       if (usedFonts.size) {
@@ -881,13 +1411,20 @@
             <div class="tag ${f.exact ? "exact" : "guess"}" title="${f.exact ? "Real PostScript name read from Figma" : "Name could not be read from Figma; built from family + style"}">${f.exact ? "Exact" : "Guessed"}</div>
           </div>`).join("");
         $("fontsBox").classList.remove("hidden");
+        fitWindow();
       }
+    } finally {
+      if (busy) setBusy(false);
+    }
   }
 
-  function fitWindow() {
-    parent.postMessage({ pluginMessage: { type: "resize", height: document.body.scrollHeight } }, "*");
-  }
-  new ResizeObserver(fitWindow).observe(document.body);
+  const ro = new ResizeObserver(fitWindow);
+  ro.observe($("header"));
+  ro.observe($("mainInner"));
+  ro.observe($("footer"));
+
+  render();
+  parent.postMessage({ pluginMessage: { type: "ready" } }, "*");
 </script>
 </body>
 </html>
